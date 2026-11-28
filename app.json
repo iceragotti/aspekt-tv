@@ -32,6 +32,7 @@
       "backgroundColor": "#09090B",
       "preferRelatedApplications": false,
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "scheme": "aspekt-next-beta"
   }
 }
