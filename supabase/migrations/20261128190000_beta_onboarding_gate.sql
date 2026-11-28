@@ -91,8 +91,24 @@ begin
   end if;
  end loop;
 end $beta$;
--- Read-only public published catalog/search intentionally remain public. The
--- private content functions and client mutations require later reviewed wrappers.
+-- A closed beta must not expose unpublished OR published beta content
+-- to anonymous/unapproved accounts through SECURITY DEFINER catalog/search RPCs.
+-- These functions deliberately stop working for all clients until separate
+-- reviewed, onboarding-aware replacements are implemented.
+do $beta$
+declare signature text;
+begin
+ foreach signature in array array[
+  'public.video_public_catalog()',
+  'public.video_search(text,text,text)'
+ ] loop
+  if to_regprocedure(signature) is not null then
+   execute 'revoke execute on function '||signature||' from public, anon, authenticated';
+  end if;
+ end loop;
+end $beta$;
+-- Explicit failure of catalog availability is intentional: NO-GO for staged
+-- publication until anonymous discovery and signed-link issuance are reviewed.
 -- Existing service-role processing endpoints are not granted to clients.
 -- No hosted staging deployment or release is authorized.
 commit;
