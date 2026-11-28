@@ -65,6 +65,15 @@ The workflow's `if: always()` cleanup stops Supabase without a backup.
 - Automated CI passing is **not** independent security certification nor
   permission to distribute a beta.
 
+## CI finding — isolated storage run #66 (failure)
+
+- GitHub run: https://github.com/iceragotti/aspekt-tv/actions/runs/46189453335/attempts/1
+- Commit: `0f604574bac2317050d063b55e3ae90c52dba5cb`.
+- The `supabase-storage` job failed at **Run actual Supabase API isolation, validation and review tests** after repeated Edge readiness requests; the test expected HTTP 400 for `?id=invalid` but did not observe it within 40 attempts. The workflow exited with code 1. **Stage A assertions did not execute**, and the full-migration Stage B job step was **skipped**. The log did not record the returned HTTP status, so the precise root cause is **not independently proven**.
+- Probable issue: the local Supabase CLI Edge runtime uses its internal gateway URL `http://kong:8000`, which the earlier strictly loopback-only enablement gate would not recognize. The development fix accepts only that exact gateway plus explicit `ASPEKT_DISPOSABLE_LOCAL_CI=true` and the pre-existing `VIDEO_PUBLIC_DELIVERY_ENABLED=true` switch. Host HTTPS URLs remain blocked.
+- CI now records the last readiness response status on failure, without dumping credentials. Static audit checks the revised exact local-gateway restrictions.
+- **Fix remains unverified** until the new commit's isolated Storage workflow has completed successfully, including both stages. No change was made to hosted Supabase or production.
+
 ## CI evidence and GO/NO-GO
 
 For the **exact final commit**, inspect the Quality app/trust/media run and
