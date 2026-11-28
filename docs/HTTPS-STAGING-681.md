@@ -52,6 +52,16 @@ This is only the local/disposable CI baseline. Hosted staging, upload RLS, Andro
 - Closed sign-ups were disabled in the staging project's Auth settings by the owner. New test users should be invited through an approved, controlled method; regular client `signUp` will be rejected while closed sign-ups are off. Before inviting users, plan how confirmation and recovery links reach a reviewed HTTPS test page or a verified deep link.
 - Use *exact*, limited test URLs only when they actually exist and are tested. No wildcard redirects, production origins, or live migration/deployment during this phase.
 - A dedicated native application ID and EAS signing/provisioning are still prerequisites. An Expo scheme on its own does not prove that a physical device will open auth callbacks.
+## Phase 6.8.4 — Native PKCE auth callback implementation (not activated)
+
+- Only `aspekt-next` was changed. `app.json` already reserves the beta scheme `aspekt-next-beta`; the new callback parser accepts only `aspekt-next-beta://auth/callback?code=<opaque-code>` without fragments, embedded tokens, other hosts/paths or extra query keys.
+- The app now listens for native cold-start/foreground link events through `NativeAuthCallbackBridge`. It uses `supabase.auth.exchangeCodeForSession(code)` with Supabase `flowType: 'pkce'` and the existing native secure session storage. It does not log auth codes or tokens, and its messages contain no credential material.
+- Code exchange is blocked unless the existing staging video gate is enabled for an independently approved Supabase origin. This gate is currently closed for hosted staging. Duplicate or concurrent callbacks are blocked per running app instance; the server must separately enforce single-use and PKCE verifier matching.
+- The hosted beta video UI hides `Testkonto erstellen` and refuses self-registration. Only disposable loopback Supabase keeps the local test sign-up button. Supabase dashboard new user sign-ups remain disabled for hosted staging.
+- `scripts/test-native-auth-callback.mjs` adds mocked parsing/security/replay/error cases to the Quality workflow; CI execution for this change is not yet attested.
+- **Not yet supported end-to-end:** a reviewed beta invitation/confirmation initiation flow that generates an on-device matching PKCE verifier, password recovery handling, real device callback opening, isolated staging tables/RLS/migrations and an explicitly approved Auth redirect allowlist.
+- Admin-created invitation or recovery links can use token-hash/OTP flows and may not contain a client PKCE `code` or matching code verifier. Do not claim that the new PKCE callback handles these links until their format and the correct verified onboarding flow are implemented and independently tested.
+- **Keep Supabase Auth URL Configuration unchanged.** Do not add the candidate `aspekt-next-beta://auth/callback` or change the Site URL yet. Do not deploy, sign EAS binaries or connect production.
 ## 6. Release and rollback authority
 
 An authorized owner must explicitly approve the specific staging project, domain, exact beta build identities, signing, non-production data handling and a rollback plan. Until then: **no remote migrations, no hosted deployment, no EAS build/update/submit, no TestFlight distribution, no store release**. Never merge to `main` as part of the beta preparation.
