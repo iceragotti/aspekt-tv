@@ -79,7 +79,7 @@ export default function NativeAuthCallbackBridge(){
     try{
       const {error}=await supabase.auth.updateUser({password});
       if(error)throw error;
-      setNeedsPassword(false);setMessage('Passwort festgelegt. Beta-Testkonto ist bereit.');
+      setNeedsPassword(false);setMessage('Passwort gespeichert. Die Beta-Freigabe durch das Testteam steht noch aus.');
     }catch{
       setMessage('Passwort konnte nicht gespeichert werden. Bitte erneut versuchen.');
     }finally{
