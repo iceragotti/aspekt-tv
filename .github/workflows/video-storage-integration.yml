@@ -12,6 +12,9 @@ on:
       - 'supabase/functions/video-playback/**'
       - 'scripts/validate-video.mjs'
       - 'supabase/migrations/*video*.sql'
+      - 'supabase/migrations/**'
+      - 'scripts/test-beta-onboarding-integration.mjs'
+      - 'docs/FULL-SUPABASE-INTEGRATION-688.md'
       - 'src/lib/privateVideo.ts'
       - 'src/lib/nativeVideoUpload.ts'
       - 'scripts/test-native-video-upload.mjs'
@@ -108,6 +111,21 @@ jobs:
           done
           if [ "$ready" -ne 1 ]; then cat "$RUNNER_TEMP/aspekt-edge.log"; exit 1; fi
           node scripts/test-video-storage.mjs
+      - name: Apply all migrations on fresh disposable local Supabase and test beta authorization
+        working-directory: ${{ env.VIDEO_CI_DIR }}
+        run: |
+          # Legacy workflow above verifies media processing before the beta
+          # lockdown; this second stage deliberately resets disposable CI.
+          cp "$GITHUB_WORKSPACE"/supabase/migrations/*.sql supabase/migrations/
+          supabase db reset --local
+          set -a
+          source "$RUNNER_TEMP/aspekt-video-local.env"
+          set +a
+          export SUPABASE_URL="${API_URL:-http://127.0.0.1:54321}"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          cd "$GITHUB_WORKSPACE"
+          node scripts/test-beta-onboarding-integration.mjs
       - name: Stop disposable Supabase project
         if: always()
         run: |
