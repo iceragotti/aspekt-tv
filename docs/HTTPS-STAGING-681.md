@@ -44,6 +44,14 @@ After this document and the workflow-trigger change land together, inspect GitHu
 
 This is only the local/disposable CI baseline. Hosted staging, upload RLS, Android and iOS physical-device tests need further independent evidence before changing the current **NO-GO** decision.
 
+## Phase 6.8.3 – Native auth redirect preflight (NOT ACTIVATED)
+
+- Examined the `aspekt-next` Expo app and its Supabase client. Before this change, `app.json` did **not** specify `expo.scheme`; the tested Video Center has password-based sign-in and a sign-up button, but no implemented native email-confirmation deep-link callback handler.
+- The beta-only scheme is now reserved in `app.json`: `aspekt-next-beta`. A future callback URI could be `aspekt-next-beta://auth/callback`, but **this is NOT yet a working callback** and must not be entered as an allowed Supabase redirect until a listener, callback parsing, PKCE/session handling and device testing are implemented and reviewed.
+- The staging Supabase Auth URL settings observed in the dashboard remain at default `http://localhost:3000`, with no allowed Redirect URLs. Do **not** replace the Site URL with a custom URI or a production domain just to make this screen look finished.
+- Closed sign-ups were disabled in the staging project's Auth settings by the owner. New test users should be invited through an approved, controlled method; regular client `signUp` will be rejected while closed sign-ups are off. Before inviting users, plan how confirmation and recovery links reach a reviewed HTTPS test page or a verified deep link.
+- Use *exact*, limited test URLs only when they actually exist and are tested. No wildcard redirects, production origins, or live migration/deployment during this phase.
+- A dedicated native application ID and EAS signing/provisioning are still prerequisites. An Expo scheme on its own does not prove that a physical device will open auth callbacks.
 ## 6. Release and rollback authority
 
 An authorized owner must explicitly approve the specific staging project, domain, exact beta build identities, signing, non-production data handling and a rollback plan. Until then: **no remote migrations, no hosted deployment, no EAS build/update/submit, no TestFlight distribution, no store release**. Never merge to `main` as part of the beta preparation.
