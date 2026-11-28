@@ -17,6 +17,7 @@ for(const name of profiles){
 assert.equal(eas.build['beta-preview'].android?.buildType,'apk','Android preview must be installable APK');
 assert.equal(eas.build['beta-preview'].ios?.simulator,false,'iOS preview targets real devices');
 assert.equal(app.expo?.slug,'aspekt-tv');
+assert.equal(app.expo?.scheme,'aspekt-next-beta','The closed beta must use its own native URL scheme');
 assert.ok(!app.expo?.extra?.eas?.projectId,'EAS project ID requires explicit account verification before beta release');
 assert.ok(!app.expo?.ios?.bundleIdentifier && !app.expo?.android?.package,
  'Dedicated beta application IDs must be reviewed before distribution; keep app.json unchanged');
