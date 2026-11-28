@@ -12,6 +12,8 @@ import {
 
 type Section='Discover'|'Shorts'|'Channels'|'Library'|'Studio';
 const sections:Section[]=['Discover','Shorts','Channels','Library','Studio'];
+// New self-registration is allowed only with disposable local Supabase; hosted beta is invite-only.
+const localBetaSignupAllowed = /^http:\/\/(localhost|127\.0\.0\.1):54321\/?$/.test(process.env.EXPO_PUBLIC_SUPABASE_URL??'');
 export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  const [section,setSection]=useState<Section>('Discover');
  const [published,setPublished]=useState<PublicVideoEntry[]>([]);
@@ -44,6 +46,7 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
 
  async function betaAuth(action:'login'|'register'|'logout'){
    if(!privateVideoEnabled||busy)return;
+   if(action==='register'&&!localBetaSignupAllowed){setNotice('Neue Konten nur über geprüfte Beta-Einladungen.');return;}
    setBusy(true);
    try{
      if(action==='logout'){
@@ -162,7 +165,7 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
        <TextInput accessibilityLabel="Beta-Passwort" value={authPassword}
          onChangeText={setAuthPassword} secureTextEntry autoCapitalize="none"
          maxLength={128} editable={!busy&&privateVideoEnabled} style={s.input}/>
-       {button('Testkonto erstellen',()=>void betaAuth('register'),'signup',busy||!privateVideoEnabled)}
+       {localBetaSignupAllowed ? button('Testkonto erstellen',()=>void betaAuth('register'),'signup',busy||!privateVideoEnabled) : <Text style={s.text}>Geschlossene Beta: Neue Konten nur über freigegebene Einladungen.</Text>}
        {button('Anmelden',()=>void betaAuth('login'),'login',busy||!privateVideoEnabled)}
      </>}
      {signedIn&&button('Testkonto abmelden',()=>void betaAuth('logout'),'logout',busy)}
