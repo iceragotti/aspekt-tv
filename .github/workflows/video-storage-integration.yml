@@ -109,7 +109,11 @@ jobs:
             if [ "$code" = "400" ]; then ready=1; break; fi
             sleep 1
           done
-          if [ "$ready" -ne 1 ]; then cat "$RUNNER_TEMP/aspekt-edge.log"; exit 1; fi
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::Local video-playback readiness failed (HTTP ${code:-unknown}, expected 400). No backend integration assertions ran."
+            cat "$RUNNER_TEMP/aspekt-edge.log"
+            exit 1
+          fi
           node scripts/test-video-storage.mjs
       - name: Apply all migrations on fresh disposable local Supabase and test beta authorization
         working-directory: ${{ env.VIDEO_CI_DIR }}
