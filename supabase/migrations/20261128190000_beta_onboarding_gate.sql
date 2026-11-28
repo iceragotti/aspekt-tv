@@ -62,6 +62,37 @@ revoke execute on function public.video_register_upload(text),
  public.video_review_approve(uuid), public.trust_create_decision(uuid,text,text,text,text,text),
  public.trust_submit_appeal(uuid,text), public.trust_resolve_appeal(uuid,text,text)
  from public, anon, authenticated;
--- NOTE: Other video_* RPCs / processing functions / buckets must be reviewed
--- before hosted staging activation. No approval or release is implied.
+-- Catalog/profile tables are installed by later migrations in full hosted Supabase.
+-- CI's minimal PostgreSQL fixture omits them, so guard policy creation by presence.
+do $beta$
+declare t text;
+begin
+ foreach t in array array['video_channels','video_metadata'] loop
+  if to_regclass('public.'||t) is not null then
+   execute format('create policy %I on public.%I as restrictive for all to authenticated using ((select public.beta_is_onboarded())) with check ((select public.beta_is_onboarded()))',
+    'beta_'||t||'_onboarded',t);
+  end if;
+ end loop;
+end $beta$;
+-- Security-definer routines bypass table RLS: disable *every client-owned
+-- mutation/library RPC discovered in this development schema.
+do $beta$
+declare signature text;
+begin
+ foreach signature in array array[
+  'public.video_save_metadata(uuid,text,text,text)',
+  'public.video_my_library()',
+  'public.video_creator_unpublish(uuid)',
+  'public.video_publish(uuid)',
+  'public.video_revoke(uuid)'
+ ] loop
+  if to_regprocedure(signature) is not null then
+   execute 'revoke execute on function '||signature||' from public, anon, authenticated';
+  end if;
+ end loop;
+end $beta$;
+-- Read-only public published catalog/search intentionally remain public. The
+-- private content functions and client mutations require later reviewed wrappers.
+-- Existing service-role processing endpoints are not granted to clients.
+-- No hosted staging deployment or release is authorized.
 commit;
