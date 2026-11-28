@@ -1,0 +1,79 @@
+# ASPEKT NEXT Phase 6.8.8 — Full Supabase Isolation & Integration Testing
+
+**Decision: NO-GO until verified test evidence and independent release approval.**
+**Scope: `aspekt-next` only.** No remote migrations, Supabase staging updates,
+production contact, Auth redirects, tester emails or deployments are authorized.
+
+## Design: disposable local Supabase only
+
+`.github/workflows/video-storage-integration.yml` is restricted to the development
+branch and runs temporary Supabase Auth, Postgres, Storage and the locally served
+`video-playback` Edge Function. Keys come exclusively from ephemeral
+`supabase status -o env`; all integration clients reject any URL other than
+`http://localhost:54321` or `http://127.0.0.1:54321`.
+
+**Stage A:** Start a disposable local instance using the original first ten
+migrations and execute `scripts/test-video-storage.mjs`. This preserves the
+existing positive video quarantine, FFmpeg, review, publication and recall
+integration assertions before the new onboarding lockdown deliberately revokes
+formerly allowed RPC calls.
+
+**Stage B:** Copy **all SQL files** from `supabase/migrations/` into the same
+throwaway project's migration folder, then run `supabase db reset --local`.
+This wipes only the temporary local CI instance and creates the *entire*
+development schema including `20261128190000_beta_onboarding_gate.sql`.
+After reset, run `scripts/test-beta-onboarding-integration.mjs`.
+This standalone suite connects only to loopback Supabase Auth/Storage and
+loopback Postgres `127.0.0.1:54322` using the standard disposable-local
+postgres credentials. The SQL connection is solely for simulating backend
+administrator approvals; it MUST NEVER be repointed to a hosted database.
+The workflow's `if: always()` cleanup stops Supabase without a backup.
+
+## Negative test matrix (new Stage B)
+
+- Generate isolated dummy Auth users with a temporary local service-role key;
+  sign in using the public local anon key and real Supabase-issued JWTs.
+- `invited`, `password_set`, and missing-membership users must have
+  `beta_is_onboarded=false` and cannot insert drafts, create channels,
+  perform the privileged quarantine upload RPC, read gated data, upload to
+  private Storage or reach private/library/catalog/search RPC endpoints.
+- Anonymous clients cannot invoke closed catalog/search RPCs.
+- Both private and processed Storage buckets must report `public=false`.
+- An approved dummy account can insert/read its own draft and upload only
+  to its own private Storage path; other accounts must not read it.
+- A revoked owner is denied draft reads, object downloads and signing a
+  fresh private playback URL **even using the old Auth session**.
+- Client access to beta approval metadata is denied. Server approval is
+  simulated only via loopback Postgres, never via an exposed client RPC.
+
+## Important limitations
+
+- The Stage B suite validates actual Auth sessions, RLS and Storage API behavior,
+  but does **not** send invitation emails, verify real invitation OTP delivery,
+  confirm remote HTTPS, test iOS/Android link handlers, or test live provider
+  and password-recovery flows.
+- Stage A's video publication workflow runs **before** the new lockdown;
+  Stage B asserts the lockdown state but deliberately does not publish a
+  video while its privileged RPCs are revoked. The later reopening of
+  content and creator APIs needs its own independently reviewed design.
+- Existing signed URLs may remain valid after authorization revocation until
+  expiration. Test those residual capabilities and playback caching in a
+  separate authorized stage.
+- The integration script's local admin SQL connection uses the disposable
+  Supabase CLI default port/password. A custom CLI config can change those
+  values and must not be used without reviewing these safeguards.
+- Automated CI passing is **not** independent security certification nor
+  permission to distribute a beta.
+
+## CI evidence and GO/NO-GO
+
+For the **exact final commit**, inspect the Quality app/trust/media run and
+the separate isolated video integration `supabase-storage` run. Check
+the per-step logs for both Stage A and Stage B. Do not infer results from
+previous green commits. If either fails, record the precise error and
+remain **NO-GO**. No CI result is asserted by this document at creation.
+
+**Release decision: NO-GO**. Separate written owner/security approval is
+required before connecting or migrating the independently created hosted
+`ASPEKT-NEXT-STAGING` project, changing allowed Auth redirect URLs,
+inviting real testers, generating signed beta builds, or deploying any server.
