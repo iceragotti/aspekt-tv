@@ -86,6 +86,8 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128062000_video_engine.sql
       - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128065000_video_register_upload.sql
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/video_storage_rls.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128190000_beta_onboarding_gate.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/beta_onboarding_gate.sql
       - name: Record trust job evidence
         if: always()
         env:
