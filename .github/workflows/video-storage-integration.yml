@@ -1,3 +1,5 @@
+# Phase 6.8: A push to aspekt-next intentionally reruns disposable local Supabase integration.
+# This workflow never deploys to a hosted Supabase project or changes production.
 name: Isolated Supabase video integration
 on:
   workflow_dispatch:
