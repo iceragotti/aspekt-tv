@@ -26,6 +26,7 @@ jobs:
       - run: node scripts/test-beta-build-config.mjs
       - run: node scripts/test-native-auth-callback.mjs
       - run: node scripts/test-native-beta-invite.mjs
+      - run: node scripts/test-beta-security-audit.mjs
       - run: node scripts/test-beta-staging-plan.mjs
       - run: node scripts/test-video-staging-gate.mjs
       - run: node scripts/test-native-video-upload.mjs
