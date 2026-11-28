@@ -1,7 +1,10 @@
 import {createClient} from 'npm:@supabase/supabase-js@2';
 // Phase 6.6: local-only opt-in; never auto-deployed by CI.
-const enabled=Deno.env.get('VIDEO_PUBLIC_DELIVERY_ENABLED')==='true';
 const baseUrl=Deno.env.get('SUPABASE_URL')??'';
+// PUBLIC signed-link issuance stays available only to disposable local Supabase CI.
+// A hosted HTTPS deployment cannot be opened by an accidental environment flag.
+const LOCAL_CI=/^http:\/\/(localhost|127\.0\.0\.1):54321\/?$/;
+const enabled=Deno.env.get('VIDEO_PUBLIC_DELIVERY_ENABLED')==='true' && LOCAL_CI.test(baseUrl);
 const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')??'';
 const db=createClient(baseUrl,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
 
