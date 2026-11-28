@@ -17,6 +17,7 @@ import { aspectTheme } from './src/aspectTheme';
 import { FREEDOM_PRINCIPLES, FREEDOM_POLICY_VERSION } from './src/domain/freedom';
 import TrustCenter from './src/components/TrustCenter';
 import VideoCenter from './src/components/VideoCenter';
+import NativeAuthCallbackBridge from './src/lib/NativeAuthCallbackBridge';
 
 type Role = 'Administrator' | 'Chefredaktion' | 'Ressortleiter' | 'Redakteur' | 'Reporter' | 'Creator';
 type ArticleStatus = 'Entwurf' | 'Zur Prüfung' | 'Korrektur nötig' | 'Freigegeben';
@@ -1105,6 +1106,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <NativeAuthCallbackBridge />
       <View style={styles.shell}>
         <View style={styles.topbar}>
           <TouchableOpacity onPress={() => setTab('News')}>
