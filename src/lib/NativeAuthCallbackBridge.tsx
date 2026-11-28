@@ -23,7 +23,7 @@ export default function NativeAuthCallbackBridge(){
   useEffect(()=>{
     if(Platform.OS==='web')return;
     let mounted=true;
-    const dispatch=(url:string|null)=>{if(mounted&&url)void handler(url);};
+    const dispatch=(url:string|null|undefined)=>{if(mounted&&url)void handler(url);};
     const subscription=Linking.addEventListener('url',event=>dispatch(event.url));
     void Linking.getInitialURL().then(dispatch).catch(()=>{});
     return ()=>{mounted=false;subscription.remove();};
