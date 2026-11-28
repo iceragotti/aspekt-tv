@@ -4,7 +4,13 @@ const baseUrl=Deno.env.get('SUPABASE_URL')??'';
 // PUBLIC signed-link issuance stays available only to disposable local Supabase CI.
 // A hosted HTTPS deployment cannot be opened by an accidental environment flag.
 const LOCAL_CI=/^http:\/\/(localhost|127\.0\.0\.1):54321\/?$/;
-const enabled=Deno.env.get('VIDEO_PUBLIC_DELIVERY_ENABLED')==='true' && LOCAL_CI.test(baseUrl);
+// Supabase CLI Edge Functions run in a container: the built-in gateway is
+// http://kong:8000, not the host-visible 127.0.0.1:54321. Require both the
+// exact container gateway and a separate opt-in that CI sets explicitly.
+const LOCAL_CLI_GATEWAY=baseUrl==='http://kong:8000' &&
+  Deno.env.get('ASPEKT_DISPOSABLE_LOCAL_CI')==='true';
+const enabled=Deno.env.get('VIDEO_PUBLIC_DELIVERY_ENABLED')==='true' &&
+  (LOCAL_CI.test(baseUrl)||LOCAL_CLI_GATEWAY);
 const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')??'';
 const db=createClient(baseUrl,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
 
