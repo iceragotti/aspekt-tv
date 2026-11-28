@@ -15,7 +15,7 @@ export function parseNativeAuthCallback(value: unknown): ParsedNativeAuthCallbac
     const url = new URL(value);
     if(url.protocol !== 'aspekt-next-beta:' || url.hostname !== 'auth' ||
       url.pathname !== '/callback' || url.port || url.username || url.password ||
-      url.hash || !value.startsWith(BETA_AUTH_CALLBACK_URL+'?')) return {kind:'reject'};
+      value.includes('#') || !value.startsWith(BETA_AUTH_CALLBACK_URL+'?')) return {kind:'reject'};
     const query = url.searchParams;
     if(query.has('access_token') || query.has('refresh_token') ||
       query.has('token_hash') || query.has('token') || query.has('provider_token')) return {kind:'reject'};
