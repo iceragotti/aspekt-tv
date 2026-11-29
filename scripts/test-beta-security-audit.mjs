@@ -34,9 +34,16 @@ assert.match(sql,/beta_security\.members/);
 assert.match(sql,/grant execute on function public\.beta_is_onboarded\(\) to authenticated/);
 assert.doesNotMatch(sql,/grant\s+execute\s+on\s+function\s+public\.video_(?:publish|register_upload|my_library|search|public_catalog)\(/);
 const edge=readFileSync('supabase/functions/video-playback/index.ts','utf8');
-assert.match(edge,/const LOCAL_CLI_GATEWAY=baseUrl==='http:\\/\\/kong:8000' &&/,'Only exact disposable CLI gateway is supported');
-assert.match(edge,/Deno\\.env\\.get\\('ASPEKT_DISPOSABLE_LOCAL_CI'\\)==='true'/,'Local Edge requires explicit CI opt-in');
-assert.match(edge,/\\(LOCAL_CI\\.test\\(baseUrl\\)\\|\\|LOCAL_CLI_GATEWAY\\)/,'Hosted Edge playback must remain fail-closed');
+// Normalize whitespace only; check literal security conditions without fragile regex escaping.
+const edgeNormalized=edge.replace(/\s+/g,'');
+assert.ok(edgeNormalized.includes("constLOCAL_CLI_GATEWAY=baseUrl==='http://kong:8000'&&"),
+  'Only the exact disposable CLI gateway is supported');
+assert.ok(edgeNormalized.includes("Deno.env.get('ASPEKT_DISPOSABLE_LOCAL_CI')==='true'"),
+  'Local Edge requires explicit CI opt-in');
+assert.ok(edgeNormalized.includes("Deno.env.get('VIDEO_PUBLIC_DELIVERY_ENABLED')==='true'&&"),
+  'Local Edge requires public delivery feature flag');
+assert.ok(edgeNormalized.includes("(LOCAL_CI.test(baseUrl)||LOCAL_CLI_GATEWAY)"),
+  'Hosted Edge playback must remain fail-closed');
 const gateTests=readFileSync('supabase/tests/beta_onboarding_gate.sql','utf8');
 for(const text of ['Invited account','Password-set','Approved','Revoked','Self approval'])
  assert.ok(gateTests.includes(text),'Expected negative test missing: '+text);
