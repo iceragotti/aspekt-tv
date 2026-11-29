@@ -18,10 +18,9 @@ existing positive video quarantine, FFmpeg, review, publication and recall
 integration assertions before the new onboarding lockdown deliberately revokes
 formerly allowed RPC calls.
 
-**Stage B:** Copy **all SQL files** from `supabase/migrations/` into the same
+**Stage B:** Copy the **eleven ordered video/trust/onboarding SQL files** from `supabase/migrations/` into the same
 throwaway project's migration folder, then run `supabase db reset --local`.
-This wipes only the temporary local CI instance and creates the *entire*
-development schema including `20261128190000_beta_onboarding_gate.sql`.
+This wipes only the temporary local CI instance and creates the complete **video/trust/beta subsystem** schema including `20261128190000_beta_onboarding_gate.sql`.
 After reset, run `scripts/test-beta-onboarding-integration.mjs`.
 This standalone suite connects only to loopback Supabase Auth/Storage and
 loopback Postgres `127.0.0.1:54322` using the standard disposable-local
@@ -73,6 +72,14 @@ The workflow's `if: always()` cleanup stops Supabase without a backup.
 - Probable issue: the local Supabase CLI Edge runtime uses its internal gateway URL `http://kong:8000`, which the earlier strictly loopback-only enablement gate would not recognize. The development fix accepts only that exact gateway plus explicit `ASPEKT_DISPOSABLE_LOCAL_CI=true` and the pre-existing `VIDEO_PUBLIC_DELIVERY_ENABLED=true` switch. Host HTTPS URLs remain blocked.
 - CI now records the last readiness response status on failure, without dumping credentials. Static audit checks the revised exact local-gateway restrictions.
 - **Fix remains unverified** until the new commit's isolated Storage workflow has completed successfully, including both stages. No change was made to hosted Supabase or production.
+
+## CI finding — run #70 and corrected migration scope
+
+- Actual [run #70](https://github.com/iceragotti/aspekt-tv/actions/runs/46191569361/attempts/1) failed at the **second, fresh reset stage**. Stage A (`Run actual Supabase API isolation, validation and review tests`) succeeded, including the local Edge readiness check.
+- The reset attempted to apply `20261124_social_chat_mvp.sql` and failed with PostgreSQL `42P01`: `relation "public.profiles" does not exist`. The social/chat migration references a pre-existing application baseline (`profiles`, `messages`, `blocked_users`) that is NOT defined in the isolated video/trust test schema. This is a verified migration dependency, **not** evidence that beta RLS tests ran or failed.
+- **Correction:** Stage B now copies and resets exactly the eleven ordered video/trust/onboarding SQL migrations. The legacy social/chat files are intentionally excluded and remain unchanged. The stage is now a **full video/trust/beta subsystem migration test**, *not* a full-app migration rebuild.
+- **Residual risk:** A complete, reproducible migration baseline for social/chat application tables is not part of this test. A genuine full-app clean-room migration remains blocked until its original schema baseline is identified and versioned. This limitation must not be described as fully resolved.
+- The beta-onboarding HTTP/Auth/Storage negative tests still require a successful new GitHub run at the exact final commit. Current release status: **NO-GO**.
 
 ## CI evidence and GO/NO-GO
 
