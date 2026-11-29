@@ -120,7 +120,26 @@ jobs:
         run: |
           # Legacy workflow above verifies media processing before the beta
           # lockdown; this second stage deliberately resets disposable CI.
-          cp "$GITHUB_WORKSPACE"/supabase/migrations/*.sql supabase/migrations/
+          # The repository includes legacy social/chat migrations that depend on
+          # an external profiles/messages baseline and cannot be rebuilt here.
+          # Recreate ONLY the eleven verified video/trust/beta migrations.
+          rm -f supabase/migrations/*.sql
+          for name in \
+            20261128023000_trust_justice.sql \
+            20261128060000_video_drafts.sql \
+            20261128062000_video_engine.sql \
+            20261128063000_video_review.sql \
+            20261128065000_video_register_upload.sql \
+            20261128070000_video_processing_publication.sql \
+            20261128072000_video_platform.sql \
+            20261128073000_video_platform_publish_gate.sql \
+            20261128074000_video_creator_unpublish.sql \
+            20261128080000_video_beta_catalog.sql \
+            20261128190000_beta_onboarding_gate.sql
+          do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$name" supabase/migrations/
+          done
+          test "$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l)" -eq 11
           supabase db reset --local
           set -a
           source "$RUNNER_TEMP/aspekt-video-local.env"
