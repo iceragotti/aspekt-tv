@@ -26,6 +26,7 @@ jobs:
       - run: node scripts/test-beta-build-config.mjs
       - run: node scripts/test-beta-readiness-689.mjs
       - run: node scripts/test-beta-device-preflight-69.mjs
+      - run: node scripts/test-native-identity-isolation-691.mjs
       - run: node scripts/test-native-auth-callback.mjs
       - run: node scripts/test-native-beta-invite.mjs
       - run: node scripts/test-beta-security-audit.mjs
