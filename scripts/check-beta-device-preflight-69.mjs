@@ -26,11 +26,6 @@ export function inspectDevicePreparation(plan, app, eas, allowedOrigins) {
     failures.push('iOS internal beta must target real devices');
   if(!Array.isArray(allowedOrigins)||allowedOrigins.length)
     failures.push('Hosted staging origin allowlist must stay empty before approval');
-  if(plan?.iosBundleIdentifier===plan?.androidApplicationId) {
-    // Identical IDs across different OS platforms are technically possible,
-    // but require a conscious review rather than being treated as a mistake.
-    // No automatic error here.
-  }
   return failures;
 }
 
