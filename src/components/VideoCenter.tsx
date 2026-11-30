@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {View,Text,TextInput,TouchableOpacity,StyleSheet,ScrollView} from 'react-native';
+import {View,Text,TextInput,TouchableOpacity,StyleSheet,ScrollView,useWindowDimensions} from 'react-native';
 import PrivateVideo from './PrivateVideo';
 import PublicVideo from './PublicVideo';
 import VideoThumbnail from './VideoThumbnail';
@@ -15,6 +15,8 @@ const sections:Section[]=['Discover','Shorts','Channels','Library','Studio'];
 // New self-registration is allowed only with disposable local Supabase; hosted beta is invite-only.
 const localBetaSignupAllowed = /^http:\/\/(localhost|127\.0\.0\.1):54321\/?$/.test(process.env.EXPO_PUBLIC_SUPABASE_URL??'');
 export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
+ const {width:screenWidth}=useWindowDimensions();
+ const compact=screenWidth<600;
  const [section,setSection]=useState<Section>('Discover');
  const [published,setPublished]=useState<PublicVideoEntry[]>([]);
  const [library,setLibrary]=useState<VideoEntry[]>([]);
@@ -152,10 +154,21 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  return <ScrollView contentContainerStyle={s.panel}>
    <Text style={s.heading}>ASPEKT VIDEO PLATFORM PRO</Text>
    <Text style={s.text}>Echte Creator-Kanäle, Videoverwaltung und Veröffentlichungsstatus. Keine Beispieldaten.</Text>
-   <View style={s.row}>{sections.map(x=>button(x,()=>{
-     setSection(x);setSelected(null);setEditing(null);setChannelView(null);
-   },x))}</View>
+   <ScrollView horizontal showsHorizontalScrollIndicator={false}
+     accessibilityLabel="Video-Bereiche" style={s.sectionScroll}
+     contentContainerStyle={s.sectionRow}>
+     {sections.map(x=><TouchableOpacity key={x} accessibilityRole="tab"
+       accessibilityState={{selected:section===x}}
+       style={[s.sectionButton,section===x&&s.sectionButtonActive,compact&&s.sectionButtonCompact]}
+       onPress={()=>{setSection(x);setSelected(null);setEditing(null);setChannelView(null);}}>
+       <Text style={[s.sectionText,section===x&&s.sectionTextActive]}>{x}</Text>
+     </TouchableOpacity>)}
+   </ScrollView>
    {button('FREEDOM / TRUST & JUSTICE',onFreedom)}
+   {!privateVideoEnabled&&<View style={s.offlineNotice}>
+     <Text style={s.offlineTitle}>Sicherer Vorschaumodus</Text>
+     <Text style={s.text}>Keine lokale Video-Testumgebung verbunden. Anmeldung, echte Videos, Suche und Uploads bleiben deaktiviert.</Text>
+   </View>}
    <View style={s.card}>
      <Text style={s.heading}>Beta-Testkonto</Text>
      <Text style={s.text}>{signedIn?'Creator angemeldet':'Für Uploads und die eigene Bibliothek ist eine Anmeldung erforderlich.'}</Text>
@@ -174,9 +187,13 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
    <Text style={s.text} accessibilityLiveRegion="polite">{notice}</Text>
    <Text style={s.heading}>{section}</Text>
    {(section==='Discover'||section==='Shorts')&&<>
+     <Text style={s.text}>{section==='Shorts'?'Kurzvideos im 9:16-Format – nur freigegebene Inhalte.':'Freigegebene Videos und Creator-Kanäle entdecken.'}</Text>
      {fields('Videos und Kanäle suchen',search,setSearch,80)}
      {button('Suche starten',()=>void searchVideos(),'search',busy||!privateVideoEnabled)}
-     {cards.length===0&&<Text style={s.text}>Derzeit keine freigegebenen Videos verfügbar.</Text>}
+     {cards.length===0&&<View style={s.emptyState}>
+       <Text style={s.heading}>Noch keine {section==='Shorts'?'Shorts':'Videos'} sichtbar</Text>
+       <Text style={s.text}>{privateVideoEnabled?'Derzeit sind keine freigegebenen Inhalte geladen.':'Für echte Videoinhalte ist eine getrennte, lokale Testumgebung notwendig.'}</Text>
+     </View>}
      {cards.map(v=><View key={v.id} style={s.card}>
        <VideoThumbnail id={v.id} available={v.has_thumbnail}/>
        <Text style={s.heading}>{v.title}</Text>
@@ -247,6 +264,16 @@ const s=StyleSheet.create({
  panel:{padding:12,gap:12,backgroundColor:'#18181b'},
  card:{padding:12,gap:8,borderWidth:1,borderColor:'#52525b',borderRadius:12},
  row:{flexDirection:'row',flexWrap:'wrap',gap:8},
+ sectionScroll:{flexGrow:0},
+ sectionRow:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:4,paddingRight:12},
+ sectionButton:{minHeight:44,justifyContent:'center',paddingVertical:10,paddingHorizontal:14,backgroundColor:'#27272a',borderWidth:1,borderColor:'#52525b',borderRadius:12},
+ sectionButtonCompact:{paddingHorizontal:12},
+ sectionButtonActive:{backgroundColor:'#881337',borderColor:'#fda4af'},
+ sectionText:{color:'#e4e4e7',fontSize:13,fontWeight:'700'},
+ sectionTextActive:{color:'#fff'},
+ offlineNotice:{backgroundColor:'#27272a',borderWidth:1,borderColor:'#71717a',borderRadius:12,padding:12,gap:6},
+ offlineTitle:{color:'#fda4af',fontSize:15,fontWeight:'800'},
+ emptyState:{backgroundColor:'#27272a',padding:16,borderRadius:12,gap:8,borderWidth:1,borderColor:'#3f3f46'},
  heading:{color:'#fda4af',fontSize:18,fontWeight:'700'},
  text:{color:'#f4f4f5',fontSize:14},
  button:{minHeight:44,justifyContent:'center',padding:10,backgroundColor:'#881337',borderRadius:8},
