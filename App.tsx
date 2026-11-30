@@ -2605,7 +2605,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.03)' },
+  // Use an opaque dark canvas: translucent surfaces and white text otherwise fade into the browser's white body.
+  container: { flex: 1, backgroundColor: '#09090B' },
   shell: { width: '100%', maxWidth: 1080, alignSelf: 'center', flex: 1 },
   topbar: {
     backgroundColor: 'rgba(255, 255, 255, 0.04)', minHeight: 72, paddingHorizontal: 20,
