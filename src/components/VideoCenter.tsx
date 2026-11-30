@@ -10,14 +10,18 @@ import {
  updateVideoMetadata,unpublishOwnVideo,searchReleasedVideos,type VideoEntry,type PublicVideoEntry
 } from '../lib/videoPlatform';
 
-type Section='Discover'|'Shorts'|'Channels'|'Library'|'Studio';
-const sections:Section[]=['Discover','Shorts','Channels','Library','Studio'];
+type Section='FLOW'|'Discover'|'Shorts'|'Channels'|'Library'|'Studio';
+const sections:Section[]=['FLOW','Discover','Shorts','Channels','Library','Studio'];
 // New self-registration is allowed only with disposable local Supabase; hosted beta is invite-only.
 const localBetaSignupAllowed = /^http:\/\/(localhost|127\.0\.0\.1):54321\/?$/.test(process.env.EXPO_PUBLIC_SUPABASE_URL??'');
 export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  const {width:screenWidth}=useWindowDimensions();
  const compact=screenWidth<600;
- const [section,setSection]=useState<Section>('Discover');
+ const [section,setSection]=useState<Section>('FLOW');
+ const [flowMode,setFlowMode]=useState<'Für dich'|'Gefolgt'|'Entdecken'|'360°'>('360°');
+ const [flowTopic,setFlowTopic]=useState<'Alle'|'Energie'|'Mobilität'>('Alle');
+ const [flowExplain,setFlowExplain]=useState(false);
+ const [flowFollow,setFlowFollow]=useState(false);
  const [published,setPublished]=useState<PublicVideoEntry[]>([]);
  const [library,setLibrary]=useState<VideoEntry[]>([]);
  const [handle,setHandle]=useState('');
@@ -153,7 +157,7 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  const cards=section==='Shorts'?published.filter(v=>v.kind==='short'):published;
  return <ScrollView contentContainerStyle={s.panel}>
    <Text style={s.heading}>ASPEKT VIDEO PLATFORM PRO</Text>
-   <Text style={s.text}>Echte Creator-Kanäle, Videoverwaltung und Veröffentlichungsstatus. Keine Beispieldaten.</Text>
+   <Text style={s.text}>Echte Creator-Kanäle, Videoverwaltung und Veröffentlichungsstatus. FLOW enthält eine getrennte, gekennzeichnete Konzeptvorschau.</Text>
    <ScrollView horizontal showsHorizontalScrollIndicator={false}
      accessibilityLabel="Video-Bereiche" style={s.sectionScroll}
      contentContainerStyle={s.sectionRow}>
@@ -169,6 +173,28 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
      <Text style={s.offlineTitle}>Sicherer Vorschaumodus</Text>
      <Text style={s.text}>Keine lokale Video-Testumgebung verbunden. Anmeldung, echte Videos, Suche und Uploads bleiben deaktiviert.</Text>
    </View>}
+   {section==='FLOW'&&<View style={s.card}>
+     <Text style={s.heading}>ASPEKT FLOW · 360°</Text>
+     <Text style={s.text}>DEMO – fiktive Themenkarten, keine echten Nachrichten oder Videos. Einstellungen gelten nur für diese Sitzung.</Text>
+     <Text style={s.offlineTitle}>Dein Feed. Deine Entscheidung.</Text>
+     <View style={s.row}>{(['Für dich','Gefolgt','Entdecken','360°'] as const).map(mode=><TouchableOpacity key={mode} accessibilityRole="tab" accessibilityState={{selected:flowMode===mode}} style={[s.sectionButton,flowMode===mode&&s.sectionButtonActive]} onPress={()=>{setFlowMode(mode);setFlowExplain(false);}}><Text style={s.text}>{mode}</Text></TouchableOpacity>)}</View>
+     <Text style={s.text}>Themen selbst auswählen</Text>
+     <View style={s.row}>{(['Alle','Energie','Mobilität'] as const).map(topic=><TouchableOpacity key={topic} accessibilityRole="button" accessibilityState={{selected:flowTopic===topic}} style={[s.sectionButton,flowTopic===topic&&s.sectionButtonActive]} onPress={()=>setFlowTopic(topic)}><Text style={s.text}>{topic}</Text></TouchableOpacity>)}</View>
+     {button(flowFollow?'Demo-Creator entfolgen':'Demo-Creator folgen',()=>setFlowFollow(v=>!v))}
+     {flowMode==='Gefolgt'&&!flowFollow?<Text style={s.text}>Du folgst noch keinem Demo-Creator.</Text>:(['Energie','Mobilität'] as const).filter(topic=>flowTopic==='Alle'||flowTopic===topic).map(topic=><View key={topic} style={s.emptyState}>
+       <Text style={s.heading}>{topic==='Energie'?'Energieversorgung der Zukunft':'Mobilität der Zukunft'}</Text>
+       <Text style={s.text}>Fiktiver Beispielbeitrag · Demo-Creator</Text>
+       {flowMode==='360°'?<>
+         <Text style={s.offlineTitle}>Wirtschaft</Text><Text style={s.text}>Welche Kosten und Investitionen wären zu untersuchen?</Text>
+         <Text style={s.offlineTitle}>Umwelt</Text><Text style={s.text}>Welche Auswirkungen auf Umwelt und Klima wären zu prüfen?</Text>
+         <Text style={s.offlineTitle}>Gesellschaft</Text><Text style={s.text}>Wie könnten Zugang und Verteilung untersucht werden?</Text>
+         <Text style={s.text}>Quellenstatus: keine geprüften Quellen hinterlegt. Offene Fragen, keine Tatsachenbehauptungen.</Text>
+       </>:<Text style={s.text}>{flowMode==='Gefolgt'?'Beispiel aus deinem abonnierten Demo-Kanal.':flowMode==='Entdecken'?'Beispiel aus dem gewählten Themenbereich.':'Auswahl anhand deiner Themenfilter, ohne Profiling.'}</Text>}
+     </View>)}
+     {button(flowExplain?'Auswahlgrund schließen':'Warum sehe ich diese Beiträge?',()=>setFlowExplain(v=>!v))}
+     {flowExplain&&<Text style={s.text}>Ansicht: {flowMode}. Themenfilter: {flowTopic}. {flowMode==='Gefolgt'?'Demo-Abo entscheidet über Sichtbarkeit.':'Feste lokale Beispieldaten, keine personalisierte Rangfolge.'} Keine Nutzungsverfolgung.</Text>}
+   </View>}
+   {section!=='FLOW'&&<>
    <View style={s.card}>
      <Text style={s.heading}>Beta-Testkonto</Text>
      <Text style={s.text}>{signedIn?'Creator angemeldet':'Für Uploads und die eigene Bibliothek ist eine Anmeldung erforderlich.'}</Text>
@@ -186,6 +212,7 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
    {button('Video-Plattform aktualisieren',()=>void load(),'refresh',!privateVideoEnabled||busy)}
    <Text style={s.text} accessibilityLiveRegion="polite">{notice}</Text>
    <Text style={s.heading}>{section}</Text>
+   </>}
    {(section==='Discover'||section==='Shorts')&&<>
      <Text style={s.text}>{section==='Shorts'?'Kurzvideos im 9:16-Format – nur freigegebene Inhalte.':'Freigegebene Videos und Creator-Kanäle entdecken.'}</Text>
      {fields('Videos und Kanäle suchen',search,setSearch,80)}
