@@ -22,6 +22,12 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  const [flowTopic,setFlowTopic]=useState<'Alle'|'Energie'|'Mobilität'>('Alle');
  const [flowExplain,setFlowExplain]=useState(false);
  const [flowFollow,setFlowFollow]=useState(false);
+ const [flowHidden,setFlowHidden]=useState<('Energie'|'Mobilität')[]>([]);
+ const [flowOrder,setFlowOrder]=useState<'Themenfolge'|'Neueste zuerst'>('Themenfolge');
+ const [flowControl,setFlowControl]=useState(false);
+ const flowEntries=[{topic:'Energie' as const,date:'2026-01-01'},{topic:'Mobilität' as const,date:'2026-01-02'}];
+ const flowVisible=flowEntries.filter(e=>(flowTopic==='Alle'||flowTopic===e.topic)&&!flowHidden.includes(e.topic)).sort((a,b)=>flowOrder==='Neueste zuerst'?b.date.localeCompare(a.date):0);
+ const resetFlow=()=>{setFlowMode('360°');setFlowTopic('Alle');setFlowHidden([]);setFlowOrder('Themenfolge');setFlowFollow(false);setFlowExplain(false);};
  const [published,setPublished]=useState<PublicVideoEntry[]>([]);
  const [library,setLibrary]=useState<VideoEntry[]>([]);
  const [handle,setHandle]=useState('');
@@ -180,10 +186,20 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
      <View style={s.row}>{(['Für dich','Gefolgt','Entdecken','360°'] as const).map(mode=><TouchableOpacity key={mode} accessibilityRole="tab" accessibilityState={{selected:flowMode===mode}} style={[s.sectionButton,flowMode===mode&&s.sectionButtonActive]} onPress={()=>{setFlowMode(mode);setFlowExplain(false);}}><Text style={s.text}>{mode}</Text></TouchableOpacity>)}</View>
      <Text style={s.text}>Themen selbst auswählen</Text>
      <View style={s.row}>{(['Alle','Energie','Mobilität'] as const).map(topic=><TouchableOpacity key={topic} accessibilityRole="button" accessibilityState={{selected:flowTopic===topic}} style={[s.sectionButton,flowTopic===topic&&s.sectionButtonActive]} onPress={()=>setFlowTopic(topic)}><Text style={s.text}>{topic}</Text></TouchableOpacity>)}</View>
+     {button(flowControl?'CONTROL schließen':'ASPEKT CONTROL öffnen',()=>setFlowControl(v=>!v))}
+     {flowControl&&<View style={s.emptyState}>
+       <Text style={s.heading}>ASPEKT CONTROL</Text>
+       <Text style={s.text}>Deine lokalen Demo-Einstellungen. Keine Speicherung nach Sitzungsende.</Text>
+       <Text style={s.offlineTitle}>Reihenfolge</Text>
+       <View style={s.row}>{(['Themenfolge','Neueste zuerst'] as const).map(order=><TouchableOpacity key={order} accessibilityRole="button" accessibilityState={{selected:flowOrder===order}} style={[s.sectionButton,flowOrder===order&&s.sectionButtonActive,{minHeight:44}]} onPress={()=>setFlowOrder(order)}><Text style={s.text}>{order}</Text></TouchableOpacity>)}</View>
+       <Text style={s.offlineTitle}>Themen ausblenden</Text>
+       {(['Energie','Mobilität'] as const).map(topic=><TouchableOpacity key={topic} accessibilityRole="switch" accessibilityState={{checked:flowHidden.includes(topic)}} style={[s.sectionButton,flowHidden.includes(topic)&&s.sectionButtonActive,{minHeight:44}]} onPress={()=>setFlowHidden(prev=>prev.includes(topic)?prev.filter(t=>t!==topic):[...prev,topic])}><Text style={s.text}>{topic}: {flowHidden.includes(topic)?'Ausgeblendet':'Sichtbar'}</Text></TouchableOpacity>)}
+       {button('Feed-Einstellungen zurücksetzen',resetFlow)}
+     </View>}
      {button(flowFollow?'Demo-Creator entfolgen':'Demo-Creator folgen',()=>setFlowFollow(v=>!v))}
-     {flowMode==='Gefolgt'&&!flowFollow?<Text style={s.text}>Du folgst noch keinem Demo-Creator.</Text>:(['Energie','Mobilität'] as const).filter(topic=>flowTopic==='Alle'||flowTopic===topic).map(topic=><View key={topic} style={s.emptyState}>
+     {flowMode==='Gefolgt'&&!flowFollow?<Text style={s.text}>Du folgst noch keinem Demo-Creator.</Text>:flowVisible.length===0?<Text style={s.text}>Keine Demo-Beiträge für diese Auswahl. Ändere deine Filter in CONTROL.</Text>:flowVisible.map(({topic,date})=><View key={topic} style={s.emptyState}>
        <Text style={s.heading}>{topic==='Energie'?'Energieversorgung der Zukunft':'Mobilität der Zukunft'}</Text>
-       <Text style={s.text}>Fiktiver Beispielbeitrag · Demo-Creator</Text>
+       <Text style={s.text}>Fiktiver Beispielbeitrag · Demo-Creator · Demo-Datum: {date}</Text>
        {flowMode==='360°'?<>
          <Text style={s.offlineTitle}>Wirtschaft</Text><Text style={s.text}>Welche Kosten und Investitionen wären zu untersuchen?</Text>
          <Text style={s.offlineTitle}>Umwelt</Text><Text style={s.text}>Welche Auswirkungen auf Umwelt und Klima wären zu prüfen?</Text>
@@ -192,7 +208,7 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
        </>:<Text style={s.text}>{flowMode==='Gefolgt'?'Beispiel aus deinem abonnierten Demo-Kanal.':flowMode==='Entdecken'?'Beispiel aus dem gewählten Themenbereich.':'Auswahl anhand deiner Themenfilter, ohne Profiling.'}</Text>}
      </View>)}
      {button(flowExplain?'Auswahlgrund schließen':'Warum sehe ich diese Beiträge?',()=>setFlowExplain(v=>!v))}
-     {flowExplain&&<Text style={s.text}>Ansicht: {flowMode}. Themenfilter: {flowTopic}. {flowMode==='Gefolgt'?'Demo-Abo entscheidet über Sichtbarkeit.':'Feste lokale Beispieldaten, keine personalisierte Rangfolge.'} Keine Nutzungsverfolgung.</Text>}
+     {flowExplain&&<Text style={s.text}>Ansicht: {flowMode}. Themenfilter: {flowTopic}. Reihenfolge: {flowOrder}. Ausgeblendet: {flowHidden.join(', ')||'Keine'}. {flowMode==='Gefolgt'?'Demo-Abo entscheidet über Sichtbarkeit.':'Feste lokale Beispieldaten, keine personalisierte Rangfolge.'} Keine Nutzungsverfolgung.</Text>}
    </View>}
    {section!=='FLOW'&&<>
    <View style={s.card}>
