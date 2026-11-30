@@ -10,6 +10,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import SocialChatModal from './src/components/SocialChatModal';
 import { ConsciousFeedBar } from './src/consciousFeed';
@@ -278,6 +279,9 @@ const nextReactionState = (
 };
 
 export default function App() {
+  const { width: viewportWidth } = useWindowDimensions();
+  const isCompact = viewportWidth < 600;
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [initial] = useState(loadState);
   const initialSupportPaymentUrl = initial.supportPaymentLinkDisabled
     ? ''
@@ -1108,7 +1112,7 @@ export default function App() {
     <SafeAreaView style={styles.container}>
       <NativeAuthCallbackBridge />
       <View style={styles.shell}>
-        <View style={styles.topbar}>
+        <View style={[styles.topbar, isCompact && styles.topbarCompact]}>
           <TouchableOpacity onPress={() => setTab('News')}>
             <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>.TV</Text></Text>
           </TouchableOpacity>
@@ -1121,12 +1125,12 @@ export default function App() {
             <View style={[styles.ageBadge, ageMode === '18+' ? styles.ageAdult : styles.ageMinor]}>
               <Text style={styles.badgeText}>{ageMode === '18+' ? '18+' : 'U18'}</Text>
             </View>
-            <TouchableOpacity style={styles.safetyHeader} onPress={() => setTab('Hilfe & Schutz')}>
+            {!isCompact && <TouchableOpacity style={styles.safetyHeader} onPress={() => setTab('Hilfe & Schutz')}>
               <Text style={styles.safetyHeaderText}>Hilfe & Schutz</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.loginButton} onPress={() => setLoginModal(true)}>
+            </TouchableOpacity>}
+            {!isCompact && <TouchableOpacity style={styles.loginButton} onPress={() => setLoginModal(true)}>
               <Text style={styles.loginText}>{loggedIn ? role : 'Redaktion'}</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
         </View>
 
@@ -1155,7 +1159,7 @@ export default function App() {
           </TouchableOpacity>
         </ScrollView>
 
-        <View style={styles.areaOrientation}>
+        {!isCompact && <View style={styles.areaOrientation}>
           <View style={styles.areaLabel}>
             <View style={styles.areaDot} />
             <Text style={styles.areaLabelText}>Medienkanal ASPEKT.TV</Text>
@@ -1166,9 +1170,9 @@ export default function App() {
             <Text style={styles.areaLabelText}>Social & Verwaltung</Text>
             <Text style={styles.areaScopeText}>PULSE · Shorts · Support · Team · Hilfe & Schutz</Text>
           </View>
-        </View>
+        </View>}
 
-        <View style={styles.tabRow}>
+        {!isCompact && <View style={styles.tabRow}>
           {(['News', 'Live TV', 'ASPEKT PULSE', 'Shorts', 'ASPEKT VIDEO', 'ASPEKT FREEDOM', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
             <TouchableOpacity
               key={item}
@@ -1178,7 +1182,7 @@ export default function App() {
               <Text style={[styles.tabText, tab === item && styles.tabTextActive]}>{item}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </View>}
 
         <ScrollView contentContainerStyle={styles.content}>
           {tab === 'ASPEKT VIDEO' && <VideoCenter onFreedom={() => setTab('ASPEKT FREEDOM')} />}
@@ -2530,6 +2534,47 @@ export default function App() {
             </>
           )}
         </ScrollView>
+        {isCompact && (
+          <>
+            {mobileMenuOpen && (
+              <View style={styles.mobileMorePanel}>
+                <Text style={styles.mobileMoreTitle}>Weitere Bereiche</Text>
+                <View style={styles.mobileMoreGrid}>
+                  {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
+                    <TouchableOpacity key={item} accessibilityRole="button"
+                      accessibilityState={{ selected: tab === item }}
+                      style={[styles.mobileMoreButton, tab === item && styles.mobileMoreButtonActive]}
+                      onPress={() => { setTab(item); setMobileMenuOpen(false); }}>
+                      <Text style={[styles.mobileMoreText, tab === item && styles.mobileMoreTextActive]}>{item}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity accessibilityRole="button" style={styles.mobileMoreButton}
+                    onPress={() => { setMobileMenuOpen(false); setLoginModal(true); }}>
+                    <Text style={styles.mobileMoreText}>{loggedIn ? `Konto: ${role}` : 'Redaktions-Login'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+            <View style={styles.mobileBottomNav}>
+              {(['News', 'Live TV', 'ASPEKT PULSE', 'Shorts'] as const).map((item) => (
+                <TouchableOpacity key={item} accessibilityRole="tab" accessibilityLabel={item}
+                  accessibilityState={{ selected: tab === item }}
+                  style={[styles.mobileBottomItem, tab === item && styles.mobileBottomItemActive]}
+                  onPress={() => { setTab(item); setMobileMenuOpen(false); }}>
+                  <Text style={[styles.mobileBottomText, tab === item && styles.mobileBottomTextActive]}>
+                    {item === 'ASPEKT PULSE' ? 'PULSE' : item}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Weitere Bereiche"
+                accessibilityState={{ expanded: mobileMenuOpen }}
+                style={[styles.mobileBottomItem, (mobileMenuOpen || !['News', 'Live TV', 'ASPEKT PULSE', 'Shorts'].includes(tab)) && styles.mobileBottomItemActive]}
+                onPress={() => setMobileMenuOpen((current) => !current)}>
+                <Text style={[styles.mobileBottomText, mobileMenuOpen && styles.mobileBottomTextActive]}>Mehr</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
       </View>
 
       <SocialChatModal
@@ -2608,6 +2653,31 @@ const styles = StyleSheet.create({
   // Use an opaque dark canvas: translucent surfaces and white text otherwise fade into the browser's white body.
   container: { flex: 1, backgroundColor: '#09090B' },
   shell: { width: '100%', maxWidth: 1080, alignSelf: 'center', flex: 1 },
+  topbarCompact: { minHeight: 58, paddingHorizontal: 12 },
+  mobileMorePanel: {
+    backgroundColor: '#18181B', borderTopWidth: 1, borderTopColor: 'rgba(253,164,175,0.3)',
+    paddingHorizontal: 12, paddingVertical: 12, gap: 10,
+  },
+  mobileMoreTitle: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  mobileMoreGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  mobileMoreButton: {
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10,
+    borderRadius: 10, borderWidth: 1, borderColor: '#3F3F46', backgroundColor: '#27272A',
+  },
+  mobileMoreButtonActive: { backgroundColor: '#4C1525', borderColor: '#FB7185' },
+  mobileMoreText: { color: '#E4E4E7', fontSize: 12, fontWeight: '700' },
+  mobileMoreTextActive: { color: '#FFF' },
+  mobileBottomNav: {
+    flexDirection: 'row', backgroundColor: '#18181B', borderTopWidth: 1,
+    borderTopColor: '#3F3F46', paddingHorizontal: 4, paddingVertical: 5,
+  },
+  mobileBottomItem: {
+    flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center',
+    borderRadius: 8, paddingHorizontal: 3,
+  },
+  mobileBottomItemActive: { backgroundColor: '#4C1525' },
+  mobileBottomText: { color: '#D4D4D8', fontSize: 10, fontWeight: '800', textAlign: 'center' },
+  mobileBottomTextActive: { color: '#FDA4AF' },
   topbar: {
     backgroundColor: 'rgba(255, 255, 255, 0.04)', minHeight: 72, paddingHorizontal: 20,
     borderBottomWidth: 1, borderBottomColor: 'rgba(255, 255, 255, 0.12)',
