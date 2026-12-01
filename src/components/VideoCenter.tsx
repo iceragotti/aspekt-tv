@@ -25,9 +25,10 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  const [flowHidden,setFlowHidden]=useState<('Energie'|'Mobilität')[]>([]);
  const [flowOrder,setFlowOrder]=useState<'Themenfolge'|'Neueste zuerst'>('Themenfolge');
  const [flowControl,setFlowControl]=useState(false);
+ const [flowPerspective,setFlowPerspective]=useState<Partial<Record<'Energie'|'Mobilität','Wirtschaft'|'Umwelt'|'Gesellschaft'>>>({});
  const flowEntries=[{topic:'Energie' as const,date:'2026-01-01'},{topic:'Mobilität' as const,date:'2026-01-02'}];
  const flowVisible=flowEntries.filter(e=>(flowTopic==='Alle'||flowTopic===e.topic)&&!flowHidden.includes(e.topic)).sort((a,b)=>flowOrder==='Neueste zuerst'?b.date.localeCompare(a.date):0);
- const resetFlow=()=>{setFlowMode('360°');setFlowTopic('Alle');setFlowHidden([]);setFlowOrder('Themenfolge');setFlowFollow(false);setFlowExplain(false);};
+ const resetFlow=()=>{setFlowMode('360°');setFlowTopic('Alle');setFlowHidden([]);setFlowOrder('Themenfolge');setFlowFollow(false);setFlowExplain(false);setFlowPerspective({});};
  const [published,setPublished]=useState<PublicVideoEntry[]>([]);
  const [library,setLibrary]=useState<VideoEntry[]>([]);
  const [handle,setHandle]=useState('');
@@ -179,8 +180,8 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
      <Text style={s.offlineTitle}>Sicherer Vorschaumodus</Text>
      <Text style={s.text}>Keine lokale Video-Testumgebung verbunden. Anmeldung, echte Videos, Suche und Uploads bleiben deaktiviert.</Text>
    </View>}
-   {section==='FLOW'&&<View style={s.card}>
-     <Text style={s.heading}>ASPEKT FLOW · 360°</Text>
+   {section==='FLOW'&&<View style={s.flowPanel}>
+     <Text style={s.flowTitle}>ASPEKT FLOW · 360°</Text>
      <Text style={s.text}>DEMO – fiktive Themenkarten, keine echten Nachrichten oder Videos. Einstellungen gelten nur für diese Sitzung.</Text>
      <Text style={s.offlineTitle}>Dein Feed. Deine Entscheidung.</Text>
      <View style={s.row}>{(['Für dich','Gefolgt','Entdecken','360°'] as const).map(mode=><TouchableOpacity key={mode} accessibilityRole="tab" accessibilityState={{selected:flowMode===mode}} style={[s.sectionButton,flowMode===mode&&s.sectionButtonActive]} onPress={()=>{setFlowMode(mode);setFlowExplain(false);}}><Text style={s.text}>{mode}</Text></TouchableOpacity>)}</View>
@@ -197,13 +198,13 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
        {button('Feed-Einstellungen zurücksetzen',resetFlow)}
      </View>}
      {button(flowFollow?'Demo-Creator entfolgen':'Demo-Creator folgen',()=>setFlowFollow(v=>!v))}
-     {flowMode==='Gefolgt'&&!flowFollow?<Text style={s.text}>Du folgst noch keinem Demo-Creator.</Text>:flowVisible.length===0?<Text style={s.text}>Keine Demo-Beiträge für diese Auswahl. Ändere deine Filter in CONTROL.</Text>:flowVisible.map(({topic,date})=><View key={topic} style={s.emptyState}>
+     {flowMode==='Gefolgt'&&!flowFollow?<Text style={s.text}>Du folgst noch keinem Demo-Creator.</Text>:flowVisible.length===0?<Text style={s.text}>Keine Demo-Beiträge für diese Auswahl. Ändere deine Filter in CONTROL.</Text>:flowVisible.map(({topic,date})=><View key={topic} style={s.flowCard}>
+       <Text style={s.flowEyebrow}>360° DEMO · {topic.toUpperCase()}</Text>
        <Text style={s.heading}>{topic==='Energie'?'Energieversorgung der Zukunft':'Mobilität der Zukunft'}</Text>
        <Text style={s.text}>Fiktiver Beispielbeitrag · Demo-Creator · Demo-Datum: {date}</Text>
        {flowMode==='360°'?<>
-         <Text style={s.offlineTitle}>Wirtschaft</Text><Text style={s.text}>Welche Kosten und Investitionen wären zu untersuchen?</Text>
-         <Text style={s.offlineTitle}>Umwelt</Text><Text style={s.text}>Welche Auswirkungen auf Umwelt und Klima wären zu prüfen?</Text>
-         <Text style={s.offlineTitle}>Gesellschaft</Text><Text style={s.text}>Wie könnten Zugang und Verteilung untersucht werden?</Text>
+         <View style={s.row}>{(['Wirtschaft','Umwelt','Gesellschaft'] as const).map(p=><TouchableOpacity key={p} accessibilityRole="button" accessibilityState={{selected:(flowPerspective[topic]||'Wirtschaft')===p}} style={[s.sectionButton,s.sectionButtonCompact,(flowPerspective[topic]||'Wirtschaft')===p&&s.sectionButtonActive]} onPress={()=>setFlowPerspective(old=>({...old,[topic]:p}))}><Text style={s.text}>{p}</Text></TouchableOpacity>)}</View>
+         <View style={s.flowPerspective}><Text style={s.offlineTitle}>{flowPerspective[topic]||'Wirtschaft'}</Text><Text style={s.text}>{flowPerspective[topic]==='Umwelt'?'Welche Auswirkungen auf Umwelt und Klima wären zu prüfen?':flowPerspective[topic]==='Gesellschaft'?'Wie könnten Zugang und Verteilung untersucht werden?':'Welche Kosten und Investitionen wären zu untersuchen?'}</Text></View>
          <Text style={s.text}>Quellenstatus: keine geprüften Quellen hinterlegt. Offene Fragen, keine Tatsachenbehauptungen.</Text>
        </>:<Text style={s.text}>{flowMode==='Gefolgt'?'Beispiel aus deinem abonnierten Demo-Kanal.':flowMode==='Entdecken'?'Beispiel aus dem gewählten Themenbereich.':'Auswahl anhand deiner Themenfilter, ohne Profiling.'}</Text>}
      </View>)}
@@ -304,6 +305,11 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  </ScrollView>;
 }
 const s=StyleSheet.create({
+ flowPanel:{padding:12,gap:12,backgroundColor:'#101014',borderWidth:1,borderColor:'#3f3f46',borderRadius:16},
+ flowTitle:{color:'#fda4af',fontSize:24,fontWeight:'800'},
+ flowCard:{padding:16,gap:12,backgroundColor:'#202024',borderWidth:1,borderColor:'#52525b',borderRadius:18},
+ flowEyebrow:{color:'#fda4af',fontSize:12,fontWeight:'700',letterSpacing:1},
+ flowPerspective:{padding:12,gap:8,backgroundColor:'#141418',borderRadius:12,borderLeftWidth:3,borderLeftColor:'#fda4af'},
  panel:{padding:12,gap:12,backgroundColor:'#18181b'},
  card:{padding:12,gap:8,borderWidth:1,borderColor:'#52525b',borderRadius:12},
  row:{flexDirection:'row',flexWrap:'wrap',gap:8},
