@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {View,Text,TextInput,TouchableOpacity,StyleSheet,ScrollView,useWindowDimensions} from 'react-native';
 import PrivateVideo from './PrivateVideo';
+import ShortsExperience from './shorts/ShortsExperience';
 import PublicVideo from './PublicVideo';
 import VideoThumbnail from './VideoThumbnail';
 import {supabase} from '../lib/supabase';
@@ -250,7 +251,7 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
        <Text style={s.heading}>Noch keine {section==='Shorts'?'Shorts':'Videos'} sichtbar</Text>
        <Text style={s.text}>{privateVideoEnabled?'Derzeit sind keine freigegebenen Inhalte geladen.':'Für echte Videoinhalte ist eine getrennte, lokale Testumgebung notwendig.'}</Text>
      </View>}
-     {cards.map(v=><View key={v.id} style={s.card}>
+     {section==='Shorts'?<ShortsExperience entries={cards} onChannel={handle=>void openChannel(handle)}/>:cards.map(v=><View key={v.id} style={s.card}>
        <VideoThumbnail id={v.id} available={v.has_thumbnail}/>
        <Text style={s.heading}>{v.title}</Text>
        <Text style={s.text}>@{v.channel_handle} · {v.channel_name} · {v.kind==='short'?'Short':'Video'}</Text>
