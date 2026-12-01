@@ -26,5 +26,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "minimatch": "11.0.1"
+  }
 }
