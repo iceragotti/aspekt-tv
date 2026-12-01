@@ -1,0 +1,49 @@
+name: Isolated Identity Legal integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/social-core-1]
+    paths:
+      - 'supabase/migrations/*identity_legal*.sql'
+      - 'supabase/tests/identity_legal_foundation.sql'
+      - '.github/workflows/identity-legal-integration.yml'
+permissions:
+  contents: read
+jobs:
+  identity-legal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ^2
+      - name: Prepare isolated project
+        run: |
+          mkdir -p "$RUNNER_TEMP/identity-ci"
+          cd "$RUNNER_TEMP/identity-ci"
+          supabase init
+          mkdir -p supabase/migrations
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261201193000_identity_legal_foundation.sql" supabase/migrations/
+          supabase start
+      - name: Execute SQL access-control tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          cd "$RUNNER_TEMP/identity-ci"
+          supabase status -o env > "$RUNNER_TEMP/identity-local.env"
+          source "$RUNNER_TEMP/identity-local.env"
+          case "$DB_URL" in
+            postgresql://*@127.0.0.1:*) ;;
+            *) echo "Refusing non-local database"; exit 1 ;;
+          esac
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/tests/identity_legal_foundation.sql"
+      - name: Stop temporary services
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/identity-ci/supabase" ]; then
+            cd "$RUNNER_TEMP/identity-ci"
+            supabase stop --no-backup
+          fi
