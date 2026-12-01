@@ -25,10 +25,12 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
  const [flowHidden,setFlowHidden]=useState<('Energie'|'Mobilität')[]>([]);
  const [flowOrder,setFlowOrder]=useState<'Themenfolge'|'Neueste zuerst'>('Themenfolge');
  const [flowControl,setFlowControl]=useState(false);
- const [flowPerspective,setFlowPerspective]=useState<Partial<Record<'Energie'|'Mobilität','Wirtschaft'|'Umwelt'|'Gesellschaft'>>>({});
+ const [flowPerspective,setFlowPerspective]=useState<Partial<Record<'Energie'|'Mobilität','Wirtschaft'|'Umwelt'|'Gesellschaft'|'Wissenschaft'>>>({});
+ const [flowContext,setFlowContext]=useState<Partial<Record<'Energie'|'Mobilität',boolean>>>({});
+ const [flowPaused,setFlowPaused]=useState(false);
  const flowEntries=[{topic:'Energie' as const,date:'2026-01-01'},{topic:'Mobilität' as const,date:'2026-01-02'}];
  const flowVisible=flowEntries.filter(e=>(flowTopic==='Alle'||flowTopic===e.topic)&&!flowHidden.includes(e.topic)).sort((a,b)=>flowOrder==='Neueste zuerst'?b.date.localeCompare(a.date):0);
- const resetFlow=()=>{setFlowMode('360°');setFlowTopic('Alle');setFlowHidden([]);setFlowOrder('Themenfolge');setFlowFollow(false);setFlowExplain(false);setFlowPerspective({});};
+ const resetFlow=()=>{setFlowMode('360°');setFlowTopic('Alle');setFlowHidden([]);setFlowOrder('Themenfolge');setFlowFollow(false);setFlowExplain(false);setFlowPerspective({});setFlowContext({});setFlowPaused(false);};
  const [published,setPublished]=useState<PublicVideoEntry[]>([]);
  const [library,setLibrary]=useState<VideoEntry[]>([]);
  const [handle,setHandle]=useState('');
@@ -198,16 +200,26 @@ export default function VideoCenter({onFreedom}:{onFreedom:()=>void}){
        {button('Feed-Einstellungen zurücksetzen',resetFlow)}
      </View>}
      {button(flowFollow?'Demo-Creator entfolgen':'Demo-Creator folgen',()=>setFlowFollow(v=>!v))}
-     {flowMode==='Gefolgt'&&!flowFollow?<Text style={s.text}>Du folgst noch keinem Demo-Creator.</Text>:flowVisible.length===0?<Text style={s.text}>Keine Demo-Beiträge für diese Auswahl. Ändere deine Filter in CONTROL.</Text>:flowVisible.map(({topic,date})=><View key={topic} style={s.flowCard}>
+     <View style={s.emptyState}><Text style={s.offlineTitle}>ASPEKT BALANCE</Text><Text style={s.text}>Du entscheidest, wann du weiterlesen möchtest. Keine Zeitmessung.</Text>{button(flowPaused?'Feed fortsetzen':'Freiwillige Feed-Pause',()=>setFlowPaused(v=>!v))}</View>
+     {flowPaused?<Text accessibilityLiveRegion="polite" style={s.text}>Dein Feed pausiert. Deine Auswahl bleibt erhalten.</Text>:flowMode==='Gefolgt'&&!flowFollow?<Text style={s.text}>Du folgst noch keinem Demo-Creator.</Text>:flowVisible.length===0?<Text style={s.text}>Keine Demo-Beiträge für diese Auswahl. Ändere deine Filter in CONTROL.</Text>:flowVisible.map(({topic,date})=><View key={topic} style={s.flowCard}>
        <Text style={s.flowEyebrow}>360° DEMO · {topic.toUpperCase()}</Text>
        <Text style={s.heading}>{topic==='Energie'?'Energieversorgung der Zukunft':'Mobilität der Zukunft'}</Text>
        <Text style={s.text}>Fiktiver Beispielbeitrag · Demo-Creator · Demo-Datum: {date}</Text>
        {flowMode==='360°'?<>
-         <View style={s.row}>{(['Wirtschaft','Umwelt','Gesellschaft'] as const).map(p=><TouchableOpacity key={p} accessibilityRole="button" accessibilityState={{selected:(flowPerspective[topic]||'Wirtschaft')===p}} style={[s.sectionButton,s.sectionButtonCompact,(flowPerspective[topic]||'Wirtschaft')===p&&s.sectionButtonActive]} onPress={()=>setFlowPerspective(old=>({...old,[topic]:p}))}><Text style={s.text}>{p}</Text></TouchableOpacity>)}</View>
-         <View style={s.flowPerspective}><Text style={s.offlineTitle}>{flowPerspective[topic]||'Wirtschaft'}</Text><Text style={s.text}>{flowPerspective[topic]==='Umwelt'?'Welche Auswirkungen auf Umwelt und Klima wären zu prüfen?':flowPerspective[topic]==='Gesellschaft'?'Wie könnten Zugang und Verteilung untersucht werden?':'Welche Kosten und Investitionen wären zu untersuchen?'}</Text></View>
+         <View style={s.row}>{(['Wirtschaft','Umwelt','Gesellschaft','Wissenschaft'] as const).map(p=><TouchableOpacity key={p} accessibilityRole="button" accessibilityState={{selected:(flowPerspective[topic]||'Wirtschaft')===p}} style={[s.sectionButton,s.sectionButtonCompact,{minHeight:44},(flowPerspective[topic]||'Wirtschaft')===p&&s.sectionButtonActive]} onPress={()=>setFlowPerspective(old=>({...old,[topic]:p}))}><Text style={s.text}>{p}</Text></TouchableOpacity>)}</View>
+         <View style={s.flowPerspective}><Text style={s.offlineTitle}>{flowPerspective[topic]||'Wirtschaft'}</Text><Text style={s.text}>{flowPerspective[topic]==='Umwelt'?'Welche Auswirkungen auf Umwelt und Klima wären zu prüfen?':flowPerspective[topic]==='Gesellschaft'?'Wie könnten Zugang und Verteilung untersucht werden?' :flowPerspective[topic]==='Wissenschaft'?(topic==='Energie'?'Welche Messdaten und Studien wären nötig, um Energieoptionen zu vergleichen?':'Welche Studien und Messdaten wären nötig, um Mobilitätsoptionen zu vergleichen?'):'Welche Kosten und Investitionen wären zu untersuchen?'}</Text></View>
          <Text style={s.text}>Quellenstatus: keine geprüften Quellen hinterlegt. Offene Fragen, keine Tatsachenbehauptungen.</Text>
        </>:<Text style={s.text}>{flowMode==='Gefolgt'?'Beispiel aus deinem abonnierten Demo-Kanal.':flowMode==='Entdecken'?'Beispiel aus dem gewählten Themenbereich.':'Auswahl anhand deiner Themenfilter, ohne Profiling.'}</Text>}
+       <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:!!flowContext[topic]}} style={[s.sectionButton,{minHeight:44}]} onPress={()=>setFlowContext(old=>({...old,[topic]:!old[topic]}))}><Text style={s.text}>{flowContext[topic]?'CONTEXT schließen':'ASPEKT CONTEXT öffnen'}</Text></TouchableOpacity>
+       {flowContext[topic]&&<View style={s.flowPerspective}>
+         <Text style={s.offlineTitle}>ASPEKT CONTEXT</Text>
+         <Text style={s.text}>Quellenstatus: Keine geprüften Quellen hinterlegt. Dieser fiktive Beitrag enthält keine belegten Tatsachenbehauptungen.</Text>
+         <Text style={s.offlineTitle}>Offene Fragen</Text>
+         <Text style={s.text}>{topic==='Energie'?'Welche Daten zu Kosten, Versorgung und Umweltwirkungen wären vergleichbar?':'Welche Daten zu Zugang, Sicherheit und Umweltwirkungen wären vergleichbar?'}</Text>
+         <Text style={s.text}>Korrekturstatus: Kein realer Nachrichtenbeitrag; keine redaktionelle Prüfung erfolgt.</Text>
+       </View>}
      </View>)}
+     {!flowPaused&&flowVisible.length>0&&(flowMode!=='Gefolgt'||flowFollow)&&<View style={s.emptyState}><Text style={s.offlineTitle}>Ende deiner Demo-Auswahl</Text><Text style={s.text}>Du hast das Ende dieser Auswahl erreicht. Du kannst eine Pause machen oder deine Themen ändern.</Text></View>}
      {button(flowExplain?'Auswahlgrund schließen':'Warum sehe ich diese Beiträge?',()=>setFlowExplain(v=>!v))}
      {flowExplain&&<Text style={s.text}>Ansicht: {flowMode}. Themenfilter: {flowTopic}. Reihenfolge: {flowOrder}. Ausgeblendet: {flowHidden.join(', ')||'Keine'}. {flowMode==='Gefolgt'?'Demo-Abo entscheidet über Sichtbarkeit.':'Feste lokale Beispieldaten, keine personalisierte Rangfolge.'} Keine Nutzungsverfolgung.</Text>}
    </View>}
