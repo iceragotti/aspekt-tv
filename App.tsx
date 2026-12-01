@@ -18,6 +18,7 @@ import { aspectTheme } from './src/aspectTheme';
 import { FREEDOM_PRINCIPLES, FREEDOM_POLICY_VERSION } from './src/domain/freedom';
 import TrustCenter from './src/components/TrustCenter';
 import VideoCenter from './src/components/VideoCenter';
+import IdentityCenter from './src/components/IdentityCenter';
 import NativeAuthCallbackBridge from './src/lib/NativeAuthCallbackBridge';
 
 type Role = 'Administrator' | 'Chefredaktion' | 'Ressortleiter' | 'Redakteur' | 'Reporter' | 'Creator';
@@ -1117,6 +1118,7 @@ export default function App() {
             <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>.TV</Text></Text>
           </TouchableOpacity>
           <View style={styles.topActions}>
+            <IdentityCenter />
             {supporterPreviewEnabled && (
               <View style={styles.supporterHeaderBadge}>
                 <Text style={styles.supporterHeaderBadgeText}>Supporter · TEST</Text>
