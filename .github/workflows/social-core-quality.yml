@@ -1,0 +1,31 @@
+name: ASPEKT Social Core quality
+on:
+  push:
+    branches: [feature/social-core-1]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: social-core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install tsc --noEmit
+      - run: node scripts/test-beta-security-audit.mjs
+      - run: npx --no-install expo export --platform web
+        env:
+          EXPO_PUBLIC_TRUST_STAGING: 'false'
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: test-only
+      - run: npm audit --audit-level=high
