@@ -7,6 +7,7 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/tests/identity_profiles.sql'
       - 'supabase/tests/identity_social_graph.sql'
+      - 'supabase/tests/identity_age_protection.sql'
       - 'scripts/test-identity-profiles-integration.mjs'
       - 'scripts/test-identity-publishing-integration.mjs'
       - 'scripts/image-worker.mjs'
@@ -36,7 +37,7 @@ jobs:
           cd "$RUNNER_TEMP/identity-profile-ci"
           supabase init
           mkdir -p supabase/migrations
-          for name in 20261128023000_trust_justice.sql 20261128060000_video_drafts.sql 20261128062000_video_engine.sql 20261128063000_video_review.sql 20261128065000_video_register_upload.sql 20261128070000_video_processing_publication.sql 20261128072000_video_platform.sql 20261128073000_video_platform_publish_gate.sql 20261128074000_video_creator_unpublish.sql 20261128080000_video_beta_catalog.sql 20261128190000_beta_onboarding_gate.sql 20261202090000_identity_profiles.sql 20261202100000_identity_social_graph.sql 20261202101000_identity_graph_privacy.sql 20261202110000_identity_posts.sql 20261202113000_identity_post_images.sql 20261202114000_identity_image_jobs.sql 20261202115000_identity_feed_image.sql 20261202120000_identity_post_likes.sql 20261202121000_identity_post_comments.sql 20261202122000_identity_comment_management.sql 20261202123000_identity_comment_summary.sql 20261202124000_identity_post_reposts.sql 20261202125000_identity_repost_feed.sql
+          for name in 20261128023000_trust_justice.sql 20261128060000_video_drafts.sql 20261128062000_video_engine.sql 20261128063000_video_review.sql 20261128065000_video_register_upload.sql 20261128070000_video_processing_publication.sql 20261128072000_video_platform.sql 20261128073000_video_platform_publish_gate.sql 20261128074000_video_creator_unpublish.sql 20261128080000_video_beta_catalog.sql 20261128190000_beta_onboarding_gate.sql 20261202090000_identity_profiles.sql 20261202100000_identity_social_graph.sql 20261202101000_identity_graph_privacy.sql 20261202110000_identity_posts.sql 20261202113000_identity_post_images.sql 20261202114000_identity_image_jobs.sql 20261202115000_identity_feed_image.sql 20261202120000_identity_post_likes.sql 20261202121000_identity_post_comments.sql 20261202122000_identity_comment_management.sql 20261202123000_identity_comment_summary.sql 20261202124000_identity_post_reposts.sql 20261202125000_identity_repost_feed.sql 20261202130000_identity_age_protection.sql
           do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$name" supabase/migrations/
           done
@@ -47,6 +48,9 @@ jobs:
       - name: SQL social graph lifecycle and block isolation
         run: |
           docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_social_graph.sql
+      - name: SQL age protection default deny
+        run: |
+          docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_age_protection.sql
       - name: Real local Storage API tests
         run: |
           sudo apt-get update -qq
