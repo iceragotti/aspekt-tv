@@ -25,6 +25,7 @@ export default function IdentityCenter(){
  const [accepted,setAccepted]=useState<string[]>([]);
  const [recovering,setRecovering]=useState(false);
  const [account,setAccount]=useState(false);
+ const [verification,setVerification]=useState<'unknown'|'confirmed'|'pending'>('unknown');
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
  const [documents,setDocuments]=useState<LegalDocument[]>([]);
@@ -52,13 +53,22 @@ export default function IdentityCenter(){
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(!active)return;setAccount(Boolean(session));if(event==='PASSWORD_RECOVERY'&&session&&recoveryRedirect()){setRecovering(true);setPassword('');setConfirmation('');setNotice('');setMode('recovery');setOpen(true);}if(event==='SIGNED_OUT'){setRecovering(false);setMode('login');}});
   return ()=>{active=false;subscription.unsubscribe();};
  },[]);
+ useEffect(()=>{
+  if(!open||!account||!isSupabaseConfigured){setVerification('unknown');return;}
+  let active=true;
+  setVerification('unknown');
+  void supabase.auth.getUser().then(({data,error})=>{
+   if(active&&!error&&data.user)setVerification(data.user.email_confirmed_at?'confirmed':'pending');
+  }).catch(()=>{});
+  return ()=>{active=false;};
+ },[open,account]);
  const close=()=>{if(recovering)return;setOpen(false);setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setNotice('');};
  async function login(){
   if(busy||!isSupabaseConfigured)return;
   setBusy(true);setNotice('');
   try{
    const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
-   if(error)throw error;
+   if(error){if(error.code==='email_not_confirmed'){setNotice('Bitte zuerst deine E-Mail-Adresse bestätigen.');return;}throw error;}
    setPassword('');setNotice('Anmeldung erfolgreich. Bestehende Zugangsregeln gelten weiterhin.');
   }catch{setNotice('Anmeldung nicht möglich. Bitte Zugangsdaten prüfen.');}
   finally{setBusy(false);}
@@ -105,7 +115,11 @@ export default function IdentityCenter(){
      {!recovering&&action('Schließen / als Gast weiter',close)}
      {mode==='login'&&<>
       <Text style={s.title}>{account?'Mein Konto':'Anmelden'}</Text>
-      {account?action('Abmelden',()=>void logout(),busy):<>
+      {account?<>
+       <Text accessibilityLiveRegion="polite" style={s.text}>{verification==='confirmed'?'E-Mail-Adresse bestätigt.':verification==='pending'?'E-Mail-Adresse noch nicht bestätigt.':'E-Mail-Status derzeit nicht geprüft.'}</Text>
+       <Text style={s.text}>Die E-Mail-Bestätigung ersetzt keine Beta-Zugangsfreigabe.</Text>
+       {action('Abmelden',()=>void logout(),busy)}
+      </>:<>
        <TextInput accessibilityLabel="E-Mail" placeholder="E-Mail" placeholderTextColor="#a1a1aa" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
        <TextInput accessibilityLabel="Passwort" placeholder="Passwort" placeholderTextColor="#a1a1aa" secureTextEntry autoComplete="current-password" value={password} onChangeText={setPassword} style={s.input}/>
        {action('Anmelden',()=>void login(),busy||!isSupabaseConfigured||!email.trim()||!password)}
