@@ -75,3 +75,13 @@ console.log('PASS: staging email confirmation isolation and replay protection');
 
 assert.equal(parseEmailConfirmation(native+'?type=signup&token_hash='+'b'.repeat(56)),'b'.repeat(56));
 assert.equal(parseEmailConfirmation(native+'?type=signup&token_hash='+'b'.repeat(57)),null);
+
+const {parseRecoveryConfirmation}=emailCtx.module.exports;
+const recoveryBase='aspekt-next-beta://auth/recover-password';
+const recoveryQuery='?type=recovery&token_hash='+hash;
+assert.equal(parseRecoveryConfirmation(recoveryBase+recoveryQuery),hash);
+assert.equal(parseRecoveryConfirmation(origin+'/auth/recover-password'+recoveryQuery,origin),hash);
+for(const missing of [undefined,null,'',false,42])assert.equal(parseRecoveryConfirmation(missing),null);
+for(const bad of [native+query,recoveryBase+query,recoveryBase+recoveryQuery+'#',recoveryBase+recoveryQuery+'&type=recovery',recoveryBase+recoveryQuery+'&next=https://example.com'])assert.equal(parseRecoveryConfirmation(bad),null);
+assert.equal(parseEmailConfirmation(recoveryBase+recoveryQuery),null);
+console.log('PASS: recovery callback missing URL and purpose isolation');
