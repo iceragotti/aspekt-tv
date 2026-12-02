@@ -4,6 +4,7 @@ import {supabase,isSupabaseConfigured} from '../lib/supabase';
 
 import IdentityProfileEditor from './IdentityProfileEditor';
 import IdentitySocialGraph from './IdentitySocialGraph';
+import IdentityPostComposer from './IdentityPostComposer';
 import {privateVideoEnabled} from '../lib/privateVideo';
 import {parseRecoveryConfirmation,createEmailConfirmationHandler} from '../lib/identityEmailCallback';
 
@@ -151,6 +152,7 @@ export default function IdentityCenter(){
        <Text style={s.text}>Die E-Mail-Bestätigung ersetzt keine Beta-Zugangsfreigabe.</Text>
        {privateVideoEnabled&&ownerId&&<IdentityProfileEditor key={ownerId} ownerId={ownerId}/>}
        {privateVideoEnabled&&ownerId&&<IdentitySocialGraph key={'graph-'+ownerId} ownerId={ownerId}/>}
+       {privateVideoEnabled&&ownerId&&<IdentityPostComposer key={'posts-'+ownerId} ownerId={ownerId}/>}
        {action('Abmelden',()=>void logout(),busy)}
       </>:<>
        <TextInput accessibilityLabel="E-Mail" placeholder="E-Mail" placeholderTextColor="#a1a1aa" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
