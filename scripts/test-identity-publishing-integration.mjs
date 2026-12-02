@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {createClient} from '@supabase/supabase-js';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+const url=process.env.SUPABASE_URL;
+assert.match(url??'',/^http:\/\/127\.0\.0\.1:54321\/?$/);
+const options={auth:{persistSession:false,autoRefreshToken:false}};
+const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY,options);
+const fresh=()=>createClient(url,process.env.SUPABASE_ANON_KEY,options);
+function sql(input){return execFileSync('docker',['exec','-i','supabase_db_identity-profile-ci','psql','-X','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1'],{input,stdio:['pipe','pipe','pipe']});}
+async function ok(p){const r=await p;assert.equal(r.error,null,r.error?.message);return r.data;}
+async function account(label,approved){
+ const email=label+'@example.invalid',password='Local-publishing-fixture-92!';
+ const user=await ok(admin.auth.admin.createUser({email,password,email_confirm:true}));
+ const db=fresh(),id=user.user.id;
+ assert.match(id,/^[a-f0-9-]{36}$/);
+ await ok(db.auth.signInWithPassword({email,password}));
+ if(approved){sql("insert into beta_security.members(user_id,state,approved_at,approved_by) values ('"+id+"','approved',now(),'"+id+"');");await ok(db.from('identity_profiles').insert({username:label,display_name:label,visibility:'beta'}));}
+ return {db,id};
+}
+const a=await account('publishing_owner',true),b=await account('publishing_other',true),c=await account('publishing_pending',false);
+const save=(db,id,visibility,publish)=>db.rpc('identity_post_save',{p_id:id,p_body:'Fixture text',p_visibility:visibility,p_publish:publish});
+const feed=db=>ok(db.rpc('identity_post_feed'));
+const raw=db=>db.storage.from('aspekt-post-images'),clean=db=>db.storage.from('aspekt-post-images-clean');
+const id=await ok(save(a.db,null,'private',false));
+assert.match(id,/^[a-f0-9-]{36}$/);
+assert.ok(!(await feed(b.db)).some(p=>p.id===id));
+assert.ok((await save(b.db,id,'beta',true)).error);
+assert.ok((await save(c.db,null,'beta',true)).error);
+assert.ok((await b.db.rpc('identity_post_delete',{p_id:id})).error);
+const path=a.id+'/'+id+'/image.jpg',bytes=readFileSync(process.env.AVATAR_FIXTURE);
+await ok(raw(a.db).upload(path,bytes,{contentType:'image/jpeg',upsert:false}));
+for(const db of [b.db,c.db,fresh()])assert.ok((await raw(db).download(path)).error);
+assert.ok((await b.db.rpc('identity_image_claim')).error);
+const [first]=await ok(admin.rpc('identity_image_claim'));
+assert.equal(first.post_id,id);
+sql("update identity_publishing.image_jobs set expires_at=now()-interval '1 second' where post_id='"+id+"';");
+const [second]=await ok(admin.rpc('identity_image_claim'));
+assert.notEqual(first.lease,second.lease);
+assert.ok((await admin.rpc('identity_image_finish',{p_post:id,p_lease:first.lease,p_success:false})).error);
+await ok(admin.rpc('identity_image_finish',{p_post:id,p_lease:second.lease,p_success:false}));
+execFileSync(process.execPath,['scripts/image-worker.mjs'],{stdio:'inherit'});
+const objects=await ok(clean(admin).list(id));
+assert.equal(objects.length,1);
+const output=id+'/'+objects[0].name;
+await ok(clean(a.db).download(output));
+assert.ok((await clean(b.db).download(output)).error);
+await ok(save(a.db,id,'beta',true));
+assert.ok((await feed(b.db)).some(p=>p.id===id));
+await ok(clean(b.db).download(output));
+assert.ok((await raw(b.db).download(path)).error);
+for(const db of [c.db,fresh()])assert.ok((await clean(db).download(output)).error);
+await ok(save(a.db,id,'followers',true));
+assert.ok((await clean(b.db).download(output)).error);
+await ok(b.db.rpc('identity_graph_action',{p_target:a.id,p_action:'follow'}));
+await ok(clean(b.db).download(output));
+await ok(a.db.rpc('identity_graph_action',{p_target:b.id,p_action:'block'}));
+assert.ok((await clean(b.db).download(output)).error);
+assert.ok(!(await feed(b.db)).some(p=>p.id===id));
+await ok(a.db.rpc('identity_post_delete',{p_id:id}));
+assert.ok((await clean(a.db).download(output)).error);
+sql("update storage.objects set created_at=now()-interval '2 hours' where bucket_id in ('aspekt-post-images','aspekt-post-images-clean');");
+execFileSync(process.execPath,['scripts/image-worker.mjs'],{stdio:'inherit'});
+assert.ok((await raw(admin).download(path)).error);
+assert.ok((await clean(admin).download(output)).error);
+console.log('PASS: publishing, image worker, lease expiry, visibility, blocks and orphan cleanup');
