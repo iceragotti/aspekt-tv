@@ -19,6 +19,8 @@ import { FREEDOM_PRINCIPLES, FREEDOM_POLICY_VERSION } from './src/domain/freedom
 import TrustCenter from './src/components/TrustCenter';
 import VideoCenter from './src/components/VideoCenter';
 import IdentityCenter from './src/components/IdentityCenter';
+import IdentityPostComposer from './src/components/IdentityPostComposer';
+import {privateVideoEnabled} from './src/lib/privateVideo';
 import NativeAuthCallbackBridge from './src/lib/NativeAuthCallbackBridge';
 
 type Role = 'Administrator' | 'Chefredaktion' | 'Ressortleiter' | 'Redakteur' | 'Reporter' | 'Creator';
@@ -298,6 +300,7 @@ export default function App() {
       ? initial.directChannelLinks.press
       : '',
   };
+  const [socialOwner,setSocialOwner] = useState<string|null>(null);
   const [tab, setTab] = useState<SupportTab>(process.env.EXPO_PUBLIC_VIDEO_STAGING === 'true' ? 'ASPEKT NEXT' : 'News');
   const [articles, setArticles] = useState<Article[]>(initial.articles ?? INITIAL_ARTICLES);
   const [posts, setPosts] = useState<SocialPost[]>(initial.posts ?? INITIAL_POSTS);
@@ -1118,7 +1121,7 @@ export default function App() {
             <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>{tab === 'ASPEKT NEXT' ? ' NEXT' : '.TV'}</Text></Text>
           </TouchableOpacity>
           <View style={styles.topActions}>
-            <IdentityCenter />
+            <IdentityCenter onOwnerChange={setSocialOwner} showPosts={tab !== 'ASPEKT NEXT'} />
             {tab !== 'ASPEKT NEXT' && <>
             {supporterPreviewEnabled && (
               <View style={styles.supporterHeaderBadge}>
@@ -1201,11 +1204,11 @@ export default function App() {
                 <Text style={{ color: '#c9c4cc', fontSize: 16, lineHeight: 24 }}>Deine Stimme. Deine Perspektive. Deine Freiheit.</Text>
               </View>
               <Text style={{ color: '#ffffff', fontSize: 20, fontWeight: '800' }}>Conscious Feed</Text>
-              <View style={{ backgroundColor: '#17171d', borderRadius: 18, padding: 20, gap: 12 }}>
+              {privateVideoEnabled && socialOwner ? <IdentityPostComposer key={socialOwner} ownerId={socialOwner}/> : <View style={{ backgroundColor: '#17171d', borderRadius: 18, padding: 20, gap: 12 }}>
                 <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '700' }}>Deine Community</Text>
                 <Text style={{ color: '#c9c4cc', lineHeight: 22 }}>Der neue Community-Feed wird mit echten ASPEKT-ID-Konten verbunden. Die bisherige Vorschau wird hier nicht angezeigt.</Text>
                 <Text style={{ color: '#ff7195', lineHeight: 22 }}>Dein Konto erreichst du über ASPEKT ID / Mein Konto oben.</Text>
-              </View>
+              </View>}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                 {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'Hilfe & Schutz', 'News'] as const).map((destination) => (
                   <TouchableOpacity key={destination} accessibilityRole="button" onPress={() => setTab(destination)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#653047', backgroundColor: '#21151d' }}>
