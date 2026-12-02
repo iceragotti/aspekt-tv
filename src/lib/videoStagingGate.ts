@@ -8,7 +8,7 @@
  * Example syntax after approval:
  *   'https://approved-staging.example.org',
  */
-export const APPROVED_VIDEO_STAGING_ORIGINS: readonly string[] = [];
+export const APPROVED_VIDEO_STAGING_ORIGINS: readonly string[] = ['https://toysaszblzgzvbkhnfmh.supabase.co'];
 
 const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1):54321\/?$/;
 
