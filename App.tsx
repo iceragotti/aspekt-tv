@@ -1114,11 +1114,12 @@ export default function App() {
       <NativeAuthCallbackBridge />
       <View style={styles.shell}>
         <View style={[styles.topbar, isCompact && styles.topbarCompact]}>
-          <TouchableOpacity onPress={() => setTab('News')}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => setTab(process.env.EXPO_PUBLIC_VIDEO_STAGING === 'true' ? 'ASPEKT NEXT' : 'News')}>
             <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>{tab === 'ASPEKT NEXT' ? ' NEXT' : '.TV'}</Text></Text>
           </TouchableOpacity>
           <View style={styles.topActions}>
             <IdentityCenter />
+            {tab !== 'ASPEKT NEXT' && <>
             {supporterPreviewEnabled && (
               <View style={styles.supporterHeaderBadge}>
                 <Text style={styles.supporterHeaderBadgeText}>Supporter · TEST</Text>
@@ -1133,9 +1134,11 @@ export default function App() {
             {!isCompact && <TouchableOpacity style={styles.loginButton} onPress={() => setLoginModal(true)}>
               <Text style={styles.loginText}>{loggedIn ? role : 'Redaktion'}</Text>
             </TouchableOpacity>}
+            </>}
           </View>
         </View>
 
+        {tab !== 'ASPEKT NEXT' && <>
         {breaking && (
           <View style={styles.breaking}>
             <Text style={styles.breakingLabel}>EILMELDUNG</Text>
@@ -1187,12 +1190,14 @@ export default function App() {
           ))}
         </View>}
 
+        </>}
+
         <ScrollView contentContainerStyle={styles.content}>
           {tab === 'ASPEKT NEXT' && (
-            <View style={{ width: '100%', maxWidth: 760, alignSelf: 'center', padding: 18, gap: 18 }}>
+            <View style={{ width: '100%', maxWidth: 820, alignSelf: 'center', padding: isCompact ? 12 : 24, gap: 18 }}>
               <View style={{ backgroundColor: '#171218', borderColor: '#522438', borderWidth: 1, borderRadius: 22, padding: 24, gap: 12 }}>
                 <Text style={{ color: '#ff7195', fontSize: 12, fontWeight: '800', letterSpacing: 2 }}>BE FREE. BE YOU.</Text>
-                <Text style={{ color: '#ffffff', fontSize: 32, fontWeight: '900' }}>Deine Perspektive zählt.</Text>
+                <Text style={{ color: '#ffffff', fontSize: isCompact ? 26 : 32, fontWeight: '900' }}>Deine Perspektive zählt.</Text>
                 <Text style={{ color: '#c9c4cc', fontSize: 16, lineHeight: 24 }}>Deine Stimme. Deine Perspektive. Deine Freiheit.</Text>
               </View>
               <Text style={{ color: '#ffffff', fontSize: 20, fontWeight: '800' }}>Conscious Feed</Text>
@@ -1202,7 +1207,7 @@ export default function App() {
                 <Text style={{ color: '#ff7195', lineHeight: 22 }}>Dein Konto erreichst du über ASPEKT ID / Mein Konto oben.</Text>
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'News'] as const).map((destination) => (
+                {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'Hilfe & Schutz', 'News'] as const).map((destination) => (
                   <TouchableOpacity key={destination} accessibilityRole="button" onPress={() => setTab(destination)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#653047', backgroundColor: '#21151d' }}>
                     <Text style={{ color: '#ffffff', fontWeight: '700' }}>{destination === 'News' ? 'ASPEKT.TV' : destination}</Text>
                   </TouchableOpacity>
