@@ -15,7 +15,7 @@ do $$ begin
 end $$;
 reset role;
 insert into identity_age.assurance(user_id,verified_at,expires_at) values ('30000000-0000-4000-8000-000000000001',now()-interval '2 days',now()-interval '1 day');
-insert into identity_age.preferences(user_id,restricted_content_enabled) values ('30000000-0000-4000-8000-000000000001',true);
+insert into identity_age.preferences(user_id,restricted_content_enabled) values ('30000000-0000-4000-8000-000000000001',true) on conflict(user_id) do update set restricted_content_enabled=excluded.restricted_content_enabled;
 set local role authenticated;
 do $ begin
  if public.identity_age_access() is distinct from false then raise exception 'Expired assurance must deny'; end if;
