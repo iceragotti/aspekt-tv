@@ -50,3 +50,25 @@ await failing(valid);assert.equal(failures,1);assert.equal(results.at(-1),'error
 const errorOutcome=create(async()=>{throw Error('Must not exchange an error callback');},()=>true,x=>results.push(x));
 await errorOutcome('aspekt-next-beta://auth/callback?error=access_denied');assert.equal(results.at(-1),'error');
 console.log('PASS: native beta PKCE callback validation, gating, replay prevention, concurrency and exchange failures');
+
+const emailCtx={module:{exports:{}},URL,Set};
+emailCtx.exports=emailCtx.module.exports;
+vm.runInNewContext(ts.transpileModule(readFileSync('src/lib/identityEmailCallback.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,emailCtx,{timeout:1000});
+const {parseEmailConfirmation,createEmailConfirmationHandler}=emailCtx.module.exports;
+const hash='a'.repeat(64), query='?type=signup&token_hash='+hash;
+const native='aspekt-next-beta://auth/confirm-email', origin='http://localhost:8081';
+assert.equal(parseEmailConfirmation(native+query),hash);
+assert.equal(parseEmailConfirmation(origin+'/auth/confirm-email'+query,origin),hash);
+for(const bad of [native+query+'&type=signup',native+query+'&next=https://evil.example',native+query+'#',native+query.replace('signup','recovery'),native+query.replace('signup','invite'),native+query+'&access_token=x',valid])assert.equal(parseEmailConfirmation(bad),null);
+assert.equal(parseEmailConfirmation('https://evil.example/auth/confirm-email'+query,'https://evil.example'),null);
+let count=0,enabled=false;
+const confirm=createEmailConfirmationHandler(async()=>{count++;return {error:null};},()=>enabled);
+assert.equal(await confirm(hash),'blocked');
+enabled=true;
+assert.equal(await confirm(hash),'confirmed');
+assert.equal(await confirm(hash),'blocked');
+assert.equal(count,1);
+const failed=createEmailConfirmationHandler(async()=>({error:new Error('expired')}),()=>true);
+assert.equal(await failed(hash),'failed');
+assert.equal(await failed(hash),'blocked');
+console.log('PASS: staging email confirmation isolation and replay protection');
