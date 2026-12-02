@@ -28,6 +28,25 @@ jobs:
           mkdir -p supabase/migrations
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261201193000_identity_legal_foundation.sql" supabase/migrations/
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261202030000_identity_legal_registration.sql" supabase/migrations/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("supabase/config.toml")
+          s = p.read_text()
+          def configure(section, values):
+              global s
+              pattern = r"(?m)^\[" + re.escape(section) + r"\][ \t]*\n[^\[]*"
+              m = re.search(pattern, s)
+              if m:
+                  s = s[:m.start()] + "[" + section + "]\n" + values + "\n\n" + s[m.end():]
+              else:
+                  s += "\n[" + section + "]\n" + values + "\n"
+          # Enable email confirmation and the actual GoTrue hook in CI only.
+          s, n = re.subn(r"(?m)^(\[auth.email\]\n)([\s\S]*?)(?=^\[|\Z)", lambda m: m[1]+re.sub(r"(?m)^enable_confirmations\s*=.*$", "enable_confirmations = true", m[2]), s)
+          assert n == 1 and "enable_confirmations = true" in s
+          configure("auth.hook.before_user_created", 'enabled = true\nuri = "pg-functions://postgres/public/identity_before_user_created"')
+          p.write_text(s)
+          PY
           supabase start
       - name: Execute SQL access-control tests
         run: |
@@ -45,6 +64,28 @@ jobs:
           # Use the disposable container's administrative socket for fixture setup
           # and SET ROLE; the SQL assertions still execute as the intended roles.
           docker exec -i supabase_db_identity-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/tests/identity_legal_registration.sql"
+      - name: Exercise real Auth API registration gate
+        run: |
+          cd "$RUNNER_TEMP/identity-ci"
+          supabase status -o env > "$RUNNER_TEMP/identity-local.env"
+          source "$RUNNER_TEMP/identity-local.env"
+          case "$API_URL" in
+            http://127.0.0.1:*) ;;
+            *) echo "Refusing non-local API"; exit 1 ;;
+          esac
+          export API_URL ANON_KEY
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          url = os.environ["API_URL"] + "/auth/v1/signup"
+          req = urllib.request.Request(url, data=json.dumps({"email":"blocked@example.com","password":"CI-only-Strong-Password-92!"}).encode(), headers={"apikey":os.environ["ANON_KEY"],"Content-Type":"application/json"})
+          try:
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  raise AssertionError("Closed registration unexpectedly succeeded: " + str(r.status))
+          except urllib.error.HTTPError as e:
+              body = json.loads(e.read())
+              assert e.code == 403 and "Registration unavailable" in json.dumps(body), (e.code, body)
+          print("PASS: real Auth API rejects signup through configured hook")
+          PY
       - name: Stop temporary services
         if: always()
         run: |
