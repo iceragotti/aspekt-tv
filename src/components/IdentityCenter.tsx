@@ -9,15 +9,18 @@ export default function IdentityCenter(){
  const [mode,setMode]=useState<'login'|'register'|'legal'>('login');
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
+ const [registrationPassword,setRegistrationPassword]=useState('');
+ const [confirmation,setConfirmation]=useState('');
+ const [accepted,setAccepted]=useState<string[]>([]);
  const [account,setAccount]=useState(false);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
  const [documents,setDocuments]=useState<LegalDocument[]>([]);
  const [legalStatus,setLegalStatus]=useState<'loading'|'ready'|'error'>('loading');
  useEffect(()=>{
-  if(!open||mode!=='legal')return;
+  if(!open||(mode!=='legal'&&mode!=='register'))return;
   let active=true;
-  setDocuments([]);setLegalStatus('loading');
+  setDocuments([]);setAccepted([]);setLegalStatus('loading');
   if(!isSupabaseConfigured){setLegalStatus('error');return;}
   void (async()=>{
    try{
@@ -37,7 +40,7 @@ export default function IdentityCenter(){
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(active)setAccount(Boolean(session));});
   return ()=>{active=false;subscription.unsubscribe();};
  },[]);
- const close=()=>{setOpen(false);setPassword('');setNotice('');};
+ const close=()=>{setOpen(false);setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setNotice('');};
  async function login(){
   if(busy||!isSupabaseConfigured)return;
   setBusy(true);setNotice('');
@@ -55,6 +58,10 @@ export default function IdentityCenter(){
   catch{setNotice('Abmeldung fehlgeschlagen. Bitte erneut versuchen.');}
   finally{setBusy(false);}
  }
+ const requiredKinds=['terms','privacy','community'];
+ const requiredDocs=requiredKinds.map(kind=>documents.find(doc=>doc.kind===kind));
+ const legalComplete=legalStatus==='ready'&&requiredDocs.every(doc=>doc&&accepted.includes(doc.id));
+ const validDraft=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())&&registrationPassword.length>=12&&registrationPassword===confirmation&&legalComplete;
  const action=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={disabled} onPress={fn} style={[s.button,disabled&&s.disabled]}><Text style={s.text}>{label}</Text></Pressable>;
  return <>
   <Pressable accessibilityRole="button" onPress={()=>{setMode('login');setOpen(true);}} style={s.header}><Text style={s.accent}>{account?'Mein Konto':'ASPEKT ID'}</Text></Pressable>
@@ -76,8 +83,22 @@ export default function IdentityCenter(){
      {mode==='register'&&<>
       <Text style={s.title}>Konto erstellen</Text>
       <Text style={s.text}>Die öffentliche Registrierung ist noch nicht freigegeben. Bestehende Einladungs- und Zugangsregeln bleiben aktiv.</Text>
-      <Text style={s.text}>Vor der Freigabe werden E-Mail-Bestätigung, Nutzungsbedingungen und Datenschutzinformationen integriert.</Text>
-      {action('Zur Anmeldung',()=>setMode('login'))}
+      <Text style={s.text}>Formularvorschau: Es wird kein Konto angelegt und keine Zustimmung gespeichert.</Text>
+      <TextInput accessibilityLabel="E-Mail" placeholder="E-Mail" placeholderTextColor="#a1a1aa" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
+      <TextInput accessibilityLabel="Neues Passwort" placeholder="Passwort (mindestens 12 Zeichen)" placeholderTextColor="#a1a1aa" secureTextEntry autoComplete="new-password" value={registrationPassword} onChangeText={setRegistrationPassword} style={s.input}/>
+      <TextInput accessibilityLabel="Passwort wiederholen" placeholder="Passwort wiederholen" placeholderTextColor="#a1a1aa" secureTextEntry autoComplete="new-password" value={confirmation} onChangeText={setConfirmation} style={s.input}/>
+      {!!confirmation&&registrationPassword!==confirmation&&<Text style={s.text}>Die Passwörter stimmen nicht überein.</Text>}
+      {legalStatus!=='ready'&&<Text style={s.text}>Rechtstexte noch nicht verfügbar.</Text>}
+      {requiredDocs.map((doc,index)=>doc?<View key={doc.id} style={s.legalDocument}>
+       <Text style={s.title}>{legalLabels[doc.kind]} · {doc.version}</Text>
+       <Text selectable style={s.text}>{doc.body}</Text>
+       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted.includes(doc.id)}} onPress={()=>setAccepted(old=>old.includes(doc.id)?old.filter(id=>id!==doc.id):[...old,doc.id])} style={s.button}>
+        <Text style={s.text}>{accepted.includes(doc.id)?'☑':'☐'} {doc.kind==='privacy'?'Datenschutzhinweise zur Kenntnis genommen':'Ich akzeptiere diese Version'}</Text>
+       </Pressable>
+      </View>:<Text key={requiredKinds[index]} style={s.text}>{legalLabels[requiredKinds[index]]}: noch nicht verfügbar.</Text>)}
+      <Text accessibilityLiveRegion="polite" style={s.text}>{validDraft?'Formular vollständig. Registrierung bleibt bis zur Freigabe gesperrt.':'Bitte alle Felder und erforderlichen Rechtstexte prüfen.'}</Text>
+      {action('Registrierung noch gesperrt',()=>{},true)}
+      {action('Zur Anmeldung',()=>{setRegistrationPassword('');setConfirmation('');setAccepted([]);setMode('login');})}
      </>}
      {mode==='legal'&&<>
       <Text style={s.title}>Legal & Privacy</Text>
@@ -92,7 +113,7 @@ export default function IdentityCenter(){
       <Text style={s.text}>Es werden hier noch keine Zustimmungen erhoben.</Text>
       {action('Zurück',()=>setMode('login'))}
      </>}
-     {mode!=='legal'&&action('AGB · Datenschutz · Impressum',()=>{setPassword('');setMode('legal');})}
+     {mode!=='legal'&&action('AGB · Datenschutz · Impressum',()=>{setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setMode('legal');})}
      {!!notice&&<Text accessibilityLiveRegion="polite" style={s.text}>{notice}</Text>}
     </View>
    </ScrollView>
