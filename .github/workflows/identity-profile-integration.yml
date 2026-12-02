@@ -10,6 +10,7 @@ on:
       - 'supabase/tests/identity_age_protection.sql'
       - 'supabase/tests/identity_subscription.sql'
       - 'supabase/tests/identity_verification_requests.sql'
+      - 'supabase/tests/identity_verified.sql'
       - 'scripts/test-identity-profiles-integration.mjs'
       - 'scripts/test-identity-publishing-integration.mjs'
       - 'scripts/image-worker.mjs'
@@ -59,6 +60,9 @@ jobs:
       - name: SQL verification request and reviewer isolation
         run: |
           docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_verification_requests.sql
+      - name: SQL verified badge validity and privacy
+        run: |
+          docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_verified.sql
       - name: Real local Storage API tests
         run: |
           sudo apt-get update -qq
