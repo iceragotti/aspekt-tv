@@ -1,0 +1,92 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {View,Text,TextInput,Pressable,StyleSheet} from 'react-native';
+import {supabase} from '../lib/supabase';
+import {privateVideoEnabled} from '../lib/privateVideo';
+
+type Visibility='private'|'followers'|'beta';
+type Post={id:string;body:string;visibility:Visibility;state:'draft'|'published';published_at:string|null};
+type FeedPost={id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string};
+const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
+export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [body,setBody]=useState('');
+ const [visibility,setVisibility]=useState<Visibility>('private');
+ const [editing,setEditing]=useState<string|null>(null);
+ const [mine,setMine]=useState<Post[]>([]);
+ const [feed,setFeed]=useState<FeedPost[]>([]);
+ const [more,setMore]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [ready,setReady]=useState(false);
+ const [notice,setNotice]=useState('');
+ const [deleting,setDeleting]=useState<string|null>(null);
+ const active=useRef(false),lock=useRef(false);
+ async function authorize(){
+  if(!active.current||!privateVideoEnabled)throw Error('disabled');
+  const user=await supabase.auth.getUser();
+  if(user.error||user.data.user?.id!==ownerId)throw Error('account');
+  const gate=await supabase.rpc('beta_is_onboarded');
+  if(gate.error||gate.data!==true||!active.current)throw Error('gate');
+ }
+ async function refresh(){
+  await authorize();
+  const [m,f]=await Promise.all([supabase.rpc('identity_post_mine'),supabase.rpc('identity_post_feed',{p_limit:30})]);
+  if(m.error||f.error)throw Error('load');
+  if(active.current){setMine(m.data??[]);setFeed(f.data??[]);setMore((f.data??[]).length===30);setReady(true);}
+ }
+ function reset(){setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
+ async function run(action:'refresh'|'draft'|'publish'|'delete'|'more',id?:string){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setNotice('');
+  let committed=false;
+  try{
+   await authorize();
+   if(action==='draft'||action==='publish'){
+    const r=await supabase.rpc('identity_post_save',{p_id:editing,p_body:body,p_visibility:visibility,p_publish:action==='publish'});
+    if(r.error)throw r.error;
+    committed=true;
+    if(active.current){reset();setNotice(action==='publish'?'Beitrag veröffentlicht.':'Entwurf gespeichert.');}
+   }else if(action==='delete'){
+    const r=await supabase.rpc('identity_post_delete',{p_id:id});
+    if(r.error)throw r.error;
+    committed=true;
+    if(active.current){if(editing===id)reset();setDeleting(null);setNotice('Beitrag gelöscht.');}
+   }else if(action==='more'){
+    const last=feed[feed.length-1];
+    if(!last)return;
+    const r=await supabase.rpc('identity_post_feed',{p_before:last.published_at,p_before_id:last.id,p_limit:30});
+    if(r.error)throw r.error;
+    if(active.current){const next:FeedPost[]=r.data??[];setFeed(old=>[...old,...next.filter(p=>!old.some(x=>x.id===p.id))]);setMore(next.length===30);}
+    return;
+   }
+   await refresh();
+  }catch{if(active.current){setReady(false);setMine([]);setFeed([]);setMore(false);setNotice(committed?'Änderung gespeichert. Ansicht konnte nicht aktualisiert werden.':'Aktion derzeit nicht verfügbar. Bitte Beta-Freigabe und Verbindung prüfen.');}}
+  finally{lock.current=false;if(active.current)setBusy(false);}
+ }
+ useEffect(()=>{active.current=true;void run('refresh');return()=>{active.current=false;};},[ownerId]);
+ const button=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.button,(busy||disabled)&&s.disabled]}><Text style={s.text}>{label}</Text></Pressable>;
+ return <View style={s.group}>
+  <Text style={s.title}>ASPEKT Beiträge</Text>
+  {button('Beiträge aktualisieren',()=>void run('refresh'))}
+  <Text style={s.title}>{editing?'Beitrag bearbeiten':'Neuer Beitrag'}</Text>
+  <TextInput accessibilityLabel="Beitragstext" placeholder="Was möchtest du teilen?" placeholderTextColor="#a1a1aa" multiline maxLength={5000} editable={!busy&&ready} value={body} onChangeText={setBody} style={s.input}/>
+  <Text style={s.hint}>{body.length} / 5000 Zeichen</Text>
+  <Text style={s.text}>Sichtbarkeit</Text>
+  {options.map(o=><Pressable key={o.value} accessibilityRole="radio" accessibilityState={{checked:visibility===o.value,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>setVisibility(o.value)} style={[s.choice,visibility===o.value&&s.selected]}><Text style={s.text}>{visibility===o.value?'● ':'○ '}{o.label}</Text></Pressable>)}
+  {button('Veröffentlichen',()=>void run('publish'),!ready||!body.trim())}
+  {button('Als Entwurf speichern',()=>void run('draft'),!ready)}
+  {editing&&button('Bearbeitung abbrechen',reset)}
+  <Text style={s.title}>Meine Beiträge und Entwürfe</Text>
+  {mine.map(p=><View key={p.id} style={s.item}>
+   <Text style={s.hint}>{p.state==='draft'?'Entwurf':'Veröffentlicht'} · {options.find(o=>o.value===p.visibility)?.label}</Text>
+   <Text style={s.text}>{p.body||'(Leerer Entwurf)'}</Text>
+   {button('Bearbeiten',()=>{setEditing(p.id);setBody(p.body);setVisibility(p.visibility);setDeleting(null);})}
+   {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:button('Löschen',()=>setDeleting(p.id))}
+  </View>)}
+  <Text style={s.title}>Neueste Beiträge</Text>
+  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text></View>)}
+  {ready&&!feed.length&&<Text style={s.hint}>Noch keine sichtbaren Beiträge.</Text>}
+  {more&&button('Ältere Beiträge laden',()=>void run('more'))}
+  {busy&&<Text style={s.hint}>Beiträge werden verarbeitet …</Text>}
+  {!!notice&&<Text accessibilityLiveRegion="polite" style={s.text}>{notice}</Text>}
+ </View>;
+}
+const s=StyleSheet.create({group:{gap:12},item:{gap:8,padding:12,borderWidth:1,borderColor:'#52525b',borderRadius:14},title:{color:'#fff',fontSize:20,fontWeight:'700'},text:{color:'#fff',fontSize:15},hint:{color:'#a1a1aa',fontSize:13},input:{backgroundColor:'#1c1c25',color:'#fff',borderColor:'#52525b',borderWidth:1,borderRadius:14,padding:14,minHeight:140,textAlignVertical:'top'},choice:{padding:12,minHeight:44,borderRadius:12,borderWidth:1,borderColor:'#52525b'},selected:{borderColor:'#ff6688',backgroundColor:'#27272a'},button:{backgroundColor:'#881337',padding:12,borderRadius:14,minHeight:44},disabled:{opacity:0.4}});
