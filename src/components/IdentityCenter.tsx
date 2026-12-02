@@ -1,16 +1,16 @@
 import React,{useEffect,useState} from 'react';
-import {Modal,View,Text,TextInput,Pressable,ScrollView,StyleSheet,Platform} from 'react-native';
+import {Modal,View,Text,TextInput,Pressable,ScrollView,StyleSheet,Platform,Linking} from 'react-native';
 import {supabase,isSupabaseConfigured} from '../lib/supabase';
 
 import {privateVideoEnabled} from '../lib/privateVideo';
-import {BETA_AUTH_CALLBACK_URL} from '../lib/nativeAuthCallback';
+import {parseRecoveryConfirmation,createEmailConfirmationHandler} from '../lib/identityEmailCallback';
 
 function recoveryRedirect():string|null{
  if(!privateVideoEnabled)return null;
- if(Platform.OS!=='web')return BETA_AUTH_CALLBACK_URL;
+ if(Platform.OS!=='web')return 'aspekt-next-beta://auth/recover-password';
  if(typeof window==='undefined')return null;
  const u=new URL(window.location.href);
- return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u.origin)?u.origin+'/':null;
+ return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u.origin)?u.origin+'/auth/recover-password':null;
 }
 
 type LegalDocument={id:string;kind:string;version:string;body:string;published_at:string};
@@ -23,6 +23,7 @@ export default function IdentityCenter(){
  const [registrationPassword,setRegistrationPassword]=useState('');
  const [confirmation,setConfirmation]=useState('');
  const [accepted,setAccepted]=useState<string[]>([]);
+ const [recoveryToken,setRecoveryToken]=useState<string|null>(null);
  const [recovering,setRecovering]=useState(false);
  const [account,setAccount]=useState(false);
  const [verification,setVerification]=useState<'unknown'|'confirmed'|'pending'>('unknown');
@@ -62,7 +63,34 @@ export default function IdentityCenter(){
   }).catch(()=>{});
   return ()=>{active=false;};
  },[open,account]);
- const close=()=>{if(recovering)return;setOpen(false);setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setNotice('');};
+ useEffect(()=>{
+  if(!privateVideoEnabled)return;
+  const receive=(url:string|null)=>{
+   const token=parseRecoveryConfirmation(url,Platform.OS==='web'?window.location.origin:undefined);
+   if(!token)return;
+   if(Platform.OS==='web')window.history.replaceState(null,'','/');
+   setRecoveryToken(token);setPassword('');setConfirmation('');setNotice('');setMode('recovery');setOpen(true);
+  };
+  if(Platform.OS==='web'){if(typeof window!=='undefined')receive(window.location.href);return;}
+  const sub=Linking.addEventListener('url',e=>receive(e.url));
+  void Linking.getInitialURL().then(receive).catch(()=>{});
+  return ()=>sub.remove();
+ },[]);
+ const [verifyRecovery]=useState(()=>createEmailConfirmationHandler(async token=>supabase.auth.verifyOtp({token_hash:token,type:'recovery'}),()=>privateVideoEnabled));
+ async function acceptRecovery(){
+  if(busy||!recoveryToken||!privateVideoEnabled)return;
+  setBusy(true);
+  try{
+   const {data,error}=await supabase.auth.getSession();
+   if(error||data.session){setNotice('Bitte zuerst abmelden und den Wiederherstellungslink erneut öffnen.');return;}
+   const result=await verifyRecovery(recoveryToken);
+   setRecoveryToken(null);
+   if(result==='confirmed'){setRecovering(true);setMode('recovery');setNotice('Bitte neues Passwort festlegen.');}
+   else{setMode('forgot');setNotice('Link ungültig oder abgelaufen.');}
+  }catch{setNotice('Wiederherstellung nicht möglich.');}
+  finally{setBusy(false);}
+ }
+ const close=()=>{if(recovering)return;setRecoveryToken(null);setOpen(false);setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setNotice('');};
  async function login(){
   if(busy||!isSupabaseConfigured)return;
   setBusy(true);setNotice('');
@@ -133,7 +161,12 @@ export default function IdentityCenter(){
       {action('Wiederherstellungslink anfordern',()=>void requestRecovery(),busy||!recoveryRedirect()||!email.trim())}
       {action('Zur Anmeldung',()=>{setNotice('');setMode('login');},busy)}
      </>}
-     {mode==='recovery'&&<>
+     {mode==='recovery'&&recoveryToken&&<>
+      <Text style={s.text}>Wiederherstellung nur bestätigen, wenn du diesen Link erwartet hast.</Text>
+      {action('Wiederherstellung bestätigen',()=>void acceptRecovery(),busy)}
+      {action('Abbrechen',()=>{setRecoveryToken(null);setMode('login');},busy)}
+     </>}
+     {mode==='recovery'&&recovering&&!recoveryToken&&<>
       <Text style={s.title}>Neues Passwort festlegen</Text>
       <TextInput accessibilityLabel="Neues Passwort" secureTextEntry autoComplete="new-password" maxLength={128} value={password} onChangeText={setPassword} style={s.input}/>
       <TextInput accessibilityLabel="Passwort wiederholen" secureTextEntry autoComplete="new-password" maxLength={128} value={confirmation} onChangeText={setConfirmation} style={s.input}/>
