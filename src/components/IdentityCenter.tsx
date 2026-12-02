@@ -5,6 +5,7 @@ import {supabase,isSupabaseConfigured} from '../lib/supabase';
 import IdentityProfileEditor from './IdentityProfileEditor';
 import IdentitySocialGraph from './IdentitySocialGraph';
 import IdentityPostComposer from './IdentityPostComposer';
+import IdentityPremiumCenter from './IdentityPremiumCenter';
 import {privateVideoEnabled} from '../lib/privateVideo';
 import {parseRecoveryConfirmation,createEmailConfirmationHandler} from '../lib/identityEmailCallback';
 
@@ -150,6 +151,7 @@ export default function IdentityCenter(){
       {account?<>
        <Text accessibilityLiveRegion="polite" style={s.text}>{verification==='confirmed'?'E-Mail-Adresse bestätigt.':verification==='pending'?'E-Mail-Adresse noch nicht bestätigt.':'E-Mail-Status derzeit nicht geprüft.'}</Text>
        <Text style={s.text}>Die E-Mail-Bestätigung ersetzt keine Beta-Zugangsfreigabe.</Text>
+       {privateVideoEnabled&&ownerId&&<IdentityPremiumCenter key={'premium-'+ownerId} ownerId={ownerId}/>}
        {privateVideoEnabled&&ownerId&&<IdentityProfileEditor key={ownerId} ownerId={ownerId}/>}
        {privateVideoEnabled&&ownerId&&<IdentitySocialGraph key={'graph-'+ownerId} ownerId={ownerId}/>}
        {privateVideoEnabled&&ownerId&&<IdentityPostComposer key={'posts-'+ownerId} ownerId={ownerId}/>}
