@@ -20,7 +20,7 @@ function recoveryRedirect():string|null{
 
 type LegalDocument={id:string;kind:string;version:string;body:string;published_at:string};
 const legalLabels:Record<string,string>={terms:'AGB',privacy:'Datenschutz',community:'Community-Regeln',imprint:'Impressum'};
-export default function IdentityCenter(){
+export default function IdentityCenter({onOwnerChange,showPosts=true}:{onOwnerChange?:(owner:string|null)=>void;showPosts?:boolean}={}){
  const [open,setOpen]=useState(false);
  const [mode,setMode]=useState<'login'|'register'|'legal'|'forgot'|'recovery'>('login');
  const [email,setEmail]=useState('');
@@ -32,6 +32,7 @@ export default function IdentityCenter(){
  const [recovering,setRecovering]=useState(false);
  const [account,setAccount]=useState(false);
  const [ownerId,setOwnerId]=useState<string|null>(null);
+ useEffect(()=>{onOwnerChange?.(recovering?null:ownerId);},[ownerId,recovering,onOwnerChange]);
  const [verification,setVerification]=useState<'unknown'|'confirmed'|'pending'>('unknown');
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
@@ -156,7 +157,7 @@ export default function IdentityCenter(){
        {privateVideoEnabled&&ownerId&&<IdentityVerificationControl key={'verification-control-'+ownerId} ownerId={ownerId}/>}
        {privateVideoEnabled&&ownerId&&<IdentityProfileEditor key={ownerId} ownerId={ownerId}/>}
        {privateVideoEnabled&&ownerId&&<IdentitySocialGraph key={'graph-'+ownerId} ownerId={ownerId}/>}
-       {privateVideoEnabled&&ownerId&&<IdentityPostComposer key={'posts-'+ownerId} ownerId={ownerId}/>}
+       {showPosts&&privateVideoEnabled&&ownerId&&<IdentityPostComposer key={'posts-'+ownerId} ownerId={ownerId}/>}
        {action('Abmelden',()=>void logout(),busy)}
       </>:<>
        <TextInput accessibilityLabel="E-Mail" placeholder="E-Mail" placeholderTextColor="#a1a1aa" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
