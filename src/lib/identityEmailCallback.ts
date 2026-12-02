@@ -10,7 +10,7 @@ export function parseEmailConfirmation(value:unknown, webOrigin?:string):string|
   const q=u.searchParams;
   if(u.username||u.password||[...q.keys()].length!==2||q.getAll('type').length!==1||q.get('type')!=='signup'||q.getAll('token_hash').length!==1)return null;
   const token=q.get('token_hash')??'';
-  return /^[a-f0-9]{64}$/i.test(token)?token:null;
+  return /^(?:[a-f0-9]{56}|[a-f0-9]{64})$/i.test(token)?token:null;
  }catch{return null;}
 }
 export function createEmailConfirmationHandler(
@@ -20,7 +20,7 @@ export function createEmailConfirmationHandler(
  let busy=false;
  const attempted=new Set<string>();
  return async(token:string):Promise<'confirmed'|'failed'|'blocked'>=>{
-  if(!allowed()||busy||attempted.has(token)||! /^[a-f0-9]{64}$/i.test(token))return 'blocked';
+  if(!allowed()||busy||attempted.has(token)||! /^(?:[a-f0-9]{56}|[a-f0-9]{64})$/i.test(token))return 'blocked';
   busy=true;attempted.add(token);
   try{return (await verify(token)).error?'failed':'confirmed';}
   catch{return 'failed';}
