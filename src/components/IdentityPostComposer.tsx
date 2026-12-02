@@ -11,6 +11,7 @@ type FeedPost={id:string;owner_id:string;username:string;display_name:string;bod
 type CommentRow={id:string;parent_id:string|null;username:string|null;display_name:string|null;body:string;created_at:string;owned_by_me:boolean;edited_at:string|null;is_deleted:boolean};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [showMine,setShowMine]=useState(false);
  const [badges,setBadges]=useState<Record<string,string>>({});
  const [commentCounts,setCommentCounts]=useState<Record<string,number>>({});
  const [discussion,setDiscussion]=useState<string|null>(null);
@@ -197,9 +198,10 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  }
  useEffect(()=>{active.current=true;void run('refresh');return()=>{active.current=false;};},[ownerId]);
  const button=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.button,(busy||disabled)&&s.disabled]}><Text style={s.text}>{label}</Text></Pressable>;
+ const secondary=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.secondary,(busy||disabled)&&s.disabled]}><Text style={s.secondaryText}>{label}</Text></Pressable>;
  return <View style={s.group}>
   <Text style={s.title}>ASPEKT Beiträge</Text>
-  {button('Beiträge aktualisieren',()=>void run('refresh'))}
+  {secondary('Beiträge aktualisieren',()=>void run('refresh'))}
   <Text style={s.title}>{editing?'Beitrag bearbeiten':'Neuer Beitrag'}</Text>
   <TextInput accessibilityLabel="Beitragstext" placeholder="Was möchtest du teilen?" placeholderTextColor="#a1a1aa" multiline maxLength={5000} editable={!busy&&ready} value={body} onChangeText={setBody} style={s.input}/>
   <Text style={s.hint}>{body.length} / 5000 Zeichen</Text>
@@ -211,22 +213,22 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   {button('Veröffentlichen',()=>void run('publish'),!ready||!body.trim())}
   {button('Als Entwurf speichern',()=>void run('draft'),!ready)}
   {editing&&button('Bearbeitung abbrechen',reset)}
-  <Text style={s.title}>Meine Beiträge und Entwürfe</Text>
-  {mine.map(p=><View key={p.id} style={s.item}>
+  {secondary(showMine?'Meine Beiträge und Entwürfe ausblenden':'Meine Beiträge und Entwürfe',()=>setShowMine(!showMine))}
+  {showMine&&mine.map(p=><View key={p.id} style={s.item}>
    <Text style={s.hint}>{p.state==='draft'?'Entwurf':'Veröffentlicht'} · {options.find(o=>o.value===p.visibility)?.label}</Text>
    <Text style={s.text}>{p.body||'(Leerer Entwurf)'}</Text>
-   {button('Bearbeiten',()=>{setPreview(null);setImageSaved(false);setEditing(p.id);setBody(p.body);setVisibility(p.visibility);setDeleting(null);})}
-   {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:button('Löschen',()=>setDeleting(p.id))}
+   {secondary('Bearbeiten',()=>{setPreview(null);setImageSaved(false);setEditing(p.id);setBody(p.body);setVisibility(p.visibility);setDeleting(null);})}
+   {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:secondary('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <Text style={s.title}>Neueste Beiträge</Text>
-  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}{badges[p.owner_id]&&<Text accessibilityLabel={badges[p.owner_id]==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:badges[p.owner_id]==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{button(discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?' ('+commentCounts[p.id]+')':''),()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');},!ready)}
+  {feed.map(p=><View key={p.id} style={s.feedCard}><View style={s.authorRow}><View style={s.monogram}><Text style={s.monogramText}>{p.display_name.trim().slice(0,2).toUpperCase()}</Text></View><View style={{flex:1,gap:3}}><Text style={s.author}>{p.display_name}{badges[p.owner_id]&&<Text accessibilityLabel={badges[p.owner_id]==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:badges[p.owner_id]==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text></View></View><Text style={s.postBody}>{p.body}</Text><View style={s.actions}>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{secondary(discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?' ('+commentCounts[p.id]+')':''),()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');},!ready)}</View>
   {discussion===p.id&&<View style={s.group}>
    {comments.map(c=><View key={c.id} style={[s.item,c.parent_id?{marginLeft:16}:{}]}>
     <Text style={s.hint}>{c.is_deleted?'Kommentar gelöscht':c.display_name+' · @'+c.username+' · '+new Date(c.created_at).toLocaleString('de-AT')+(c.edited_at?' · Bearbeitet':'')}</Text>
     {!c.is_deleted&&<Text style={s.text}>{c.body}</Text>}
-    {!c.is_deleted&&!c.parent_id&&button('Antworten',()=>{setReplyTo(c.id);setEditComment(null);setCommentText('');})}
-    {c.owned_by_me&&button('Kommentar bearbeiten',()=>{setEditComment(c.id);setReplyTo(null);setCommentText(c.body);})}
-    {c.owned_by_me&&(deleteComment===c.id?button('Löschung bestätigen',()=>void discussionAction(p.id,'delete',c.id)):button('Kommentar löschen',()=>setDeleteComment(c.id)))}
+    {!c.is_deleted&&!c.parent_id&&secondary('Antworten',()=>{setReplyTo(c.id);setEditComment(null);setCommentText('');})}
+    {c.owned_by_me&&secondary('Kommentar bearbeiten',()=>{setEditComment(c.id);setReplyTo(null);setCommentText(c.body);})}
+    {c.owned_by_me&&(deleteComment===c.id?button('Löschung bestätigen',()=>void discussionAction(p.id,'delete',c.id)):secondary('Kommentar löschen',()=>setDeleteComment(c.id)))}
    </View>)}
    {!comments.length&&!busy&&<Text style={s.hint}>Noch keine sichtbaren Kommentare.</Text>}
    {commentMore&&button('Weitere Kommentare laden',()=>void discussionAction(p.id,'more'))}
@@ -234,11 +236,11 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    <TextInput accessibilityLabel="Kommentartext" style={s.input} multiline maxLength={2000} editable={!busy} value={commentText} onChangeText={setCommentText}/>
    {button(editComment?'Änderung speichern':'Absenden',()=>void discussionAction(p.id,'send'),!commentText.trim())}
    {(replyTo||editComment||deleteComment)&&button('Abbrechen',()=>{setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentText('');})}
-  </View>}{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:button('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
+  </View>}{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:secondary('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
   {ready&&!feed.length&&<Text style={s.hint}>Noch keine sichtbaren Beiträge.</Text>}
   {more&&button('Ältere Beiträge laden',()=>void run('more'))}
   {busy&&<Text style={s.hint}>Beiträge werden verarbeitet …</Text>}
   {!!notice&&<Text accessibilityLiveRegion="polite" style={s.text}>{notice}</Text>}
  </View>;
 }
-const s=StyleSheet.create({group:{gap:12},item:{gap:8,padding:12,borderWidth:1,borderColor:'#52525b',borderRadius:14},title:{color:'#fff',fontSize:20,fontWeight:'700'},text:{color:'#fff',fontSize:15},hint:{color:'#a1a1aa',fontSize:13},input:{backgroundColor:'#1c1c25',color:'#fff',borderColor:'#52525b',borderWidth:1,borderRadius:14,padding:14,minHeight:140,textAlignVertical:'top'},choice:{padding:12,minHeight:44,borderRadius:12,borderWidth:1,borderColor:'#52525b'},selected:{borderColor:'#ff6688',backgroundColor:'#27272a'},button:{backgroundColor:'#881337',padding:12,borderRadius:14,minHeight:44},disabled:{opacity:0.4}});
+const s=StyleSheet.create({feedCard:{gap:14,padding:18,backgroundColor:'#141419',borderWidth:1,borderColor:'#303039',borderRadius:20},authorRow:{flexDirection:'row',alignItems:'center',gap:12},monogram:{width:44,height:44,borderRadius:22,backgroundColor:'#38202c',alignItems:'center',justifyContent:'center'},monogramText:{color:'#ff9ab0',fontWeight:'700',fontSize:16},author:{color:'#fff',fontWeight:'700',fontSize:16},postBody:{color:'#f4f4f5',fontSize:16,lineHeight:25},actions:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,borderTopWidth:1,borderTopColor:'#303039',paddingTop:6},secondary:{minHeight:44,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:12,paddingVertical:8,borderRadius:10},secondaryText:{color:'#e4b5c3',fontSize:14,fontWeight:'600'},group:{gap:12},item:{gap:8,padding:12,borderWidth:1,borderColor:'#52525b',borderRadius:14},title:{color:'#fff',fontSize:20,fontWeight:'700'},text:{color:'#fff',fontSize:15},hint:{color:'#a1a1aa',fontSize:13},input:{backgroundColor:'#1c1c25',color:'#fff',borderColor:'#52525b',borderWidth:1,borderRadius:14,padding:14,minHeight:140,textAlignVertical:'top'},choice:{padding:12,minHeight:44,borderRadius:12,borderWidth:1,borderColor:'#52525b'},selected:{borderColor:'#ff6688',backgroundColor:'#27272a'},button:{backgroundColor:'#881337',padding:12,borderRadius:14,minHeight:44},disabled:{opacity:0.4}});
