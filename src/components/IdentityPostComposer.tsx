@@ -12,6 +12,7 @@ type CommentRow={id:string;parent_id:string|null;username:string|null;display_na
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  const [showMine,setShowMine]=useState(false);
+ const [composerOpen,setComposerOpen]=useState(false);
  const [badges,setBadges]=useState<Record<string,string>>({});
  const [commentCounts,setCommentCounts]=useState<Record<string,number>>({});
  const [discussion,setDiscussion]=useState<string|null>(null);
@@ -177,7 +178,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
     const r=await supabase.rpc('identity_post_save',{p_id:editing,p_body:body,p_visibility:visibility,p_publish:action==='publish'});
     if(r.error)throw r.error;
     committed=true;
-    if(active.current){reset();setNotice(action==='publish'?'Beitrag veröffentlicht.':'Entwurf gespeichert.');}
+    if(active.current){reset();setComposerOpen(false);setNotice(action==='publish'?'Beitrag veröffentlicht.':'Entwurf gespeichert.');}
    }else if(action==='delete'){
     const r=await supabase.rpc('identity_post_delete',{p_id:id});
     if(r.error)throw r.error;
@@ -200,8 +201,9 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  const button=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.button,(busy||disabled)&&s.disabled]}><Text style={s.text}>{label}</Text></Pressable>;
  const secondary=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.secondary,(busy||disabled)&&s.disabled]}><Text style={s.secondaryText}>{label}</Text></Pressable>;
  return <View style={s.group}>
-  <Text style={s.title}>ASPEKT Beiträge</Text>
-  {secondary('Beiträge aktualisieren',()=>void run('refresh'))}
+  <View style={s.composerCard}>
+  <Pressable accessibilityRole="button" accessibilityState={{expanded:composerOpen}} disabled={busy} onPress={()=>setComposerOpen(v=>!v)} style={s.composerTrigger}><Text style={s.author}>{composerOpen?'Beitragseditor einklappen':'Was bewegt dich gerade?'}</Text><Text style={s.plus}>{composerOpen?'−':'+'}</Text></Pressable>
+  {composerOpen&&<View style={s.group}>
   <Text style={s.title}>{editing?'Beitrag bearbeiten':'Neuer Beitrag'}</Text>
   <TextInput accessibilityLabel="Beitragstext" placeholder="Was möchtest du teilen?" placeholderTextColor="#a1a1aa" multiline maxLength={5000} editable={!busy&&ready} value={body} onChangeText={setBody} style={s.input}/>
   <Text style={s.hint}>{body.length} / 5000 Zeichen</Text>
@@ -212,15 +214,17 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   <Text style={s.hint}>JPEG bis 5 MB · ein Bild pro Entwurf · keine öffentliche Bildfreigabe vor Serverprüfung.</Text>
   {button('Veröffentlichen',()=>void run('publish'),!ready||!body.trim())}
   {button('Als Entwurf speichern',()=>void run('draft'),!ready)}
-  {editing&&button('Bearbeitung abbrechen',reset)}
+  {editing&&secondary('Bearbeitung abbrechen',()=>{reset();setComposerOpen(false);})}
+  </View>}
+  </View>
   {secondary(showMine?'Meine Beiträge und Entwürfe ausblenden':'Meine Beiträge und Entwürfe',()=>setShowMine(!showMine))}
   {showMine&&mine.map(p=><View key={p.id} style={s.item}>
    <Text style={s.hint}>{p.state==='draft'?'Entwurf':'Veröffentlicht'} · {options.find(o=>o.value===p.visibility)?.label}</Text>
    <Text style={s.text}>{p.body||'(Leerer Entwurf)'}</Text>
-   {secondary('Bearbeiten',()=>{setPreview(null);setImageSaved(false);setEditing(p.id);setBody(p.body);setVisibility(p.visibility);setDeleting(null);})}
+   {secondary('Bearbeiten',()=>{setPreview(null);setImageSaved(false);setEditing(p.id);setComposerOpen(true);setBody(p.body);setVisibility(p.visibility);setDeleting(null);})}
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:secondary('Löschen',()=>setDeleting(p.id))}
   </View>)}
-  <Text style={s.title}>Neueste Beiträge</Text>
+  <View style={s.feedHeading}><Text style={s.title}>Neueste Beiträge</Text>{secondary('Aktualisieren',()=>void run('refresh'))}</View>
   {feed.map(p=><View key={p.id} style={s.feedCard}><View style={s.authorRow}><View style={s.monogram}><Text style={s.monogramText}>{p.display_name.trim().slice(0,2).toUpperCase()}</Text></View><View style={{flex:1,gap:3}}><Text style={s.author}>{p.display_name}{badges[p.owner_id]&&<Text accessibilityLabel={badges[p.owner_id]==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:badges[p.owner_id]==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text></View></View><Text style={s.postBody}>{p.body}</Text><View style={s.actions}>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{secondary(discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?' ('+commentCounts[p.id]+')':''),()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');},!ready)}</View>
   {discussion===p.id&&<View style={s.group}>
    {comments.map(c=><View key={c.id} style={[s.item,c.parent_id?{marginLeft:16}:{}]}>
@@ -243,4 +247,4 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   {!!notice&&<Text accessibilityLiveRegion="polite" style={s.text}>{notice}</Text>}
  </View>;
 }
-const s=StyleSheet.create({feedCard:{gap:14,padding:18,backgroundColor:'#141419',borderWidth:1,borderColor:'#303039',borderRadius:20},authorRow:{flexDirection:'row',alignItems:'center',gap:12},monogram:{width:44,height:44,borderRadius:22,backgroundColor:'#38202c',alignItems:'center',justifyContent:'center'},monogramText:{color:'#ff9ab0',fontWeight:'700',fontSize:16},author:{color:'#fff',fontWeight:'700',fontSize:16},postBody:{color:'#f4f4f5',fontSize:16,lineHeight:25},actions:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,borderTopWidth:1,borderTopColor:'#303039',paddingTop:6},secondary:{minHeight:44,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:12,paddingVertical:8,borderRadius:10},secondaryText:{color:'#e4b5c3',fontSize:14,fontWeight:'600'},group:{gap:12},item:{gap:8,padding:12,borderWidth:1,borderColor:'#52525b',borderRadius:14},title:{color:'#fff',fontSize:20,fontWeight:'700'},text:{color:'#fff',fontSize:15},hint:{color:'#a1a1aa',fontSize:13},input:{backgroundColor:'#1c1c25',color:'#fff',borderColor:'#52525b',borderWidth:1,borderRadius:14,padding:14,minHeight:140,textAlignVertical:'top'},choice:{padding:12,minHeight:44,borderRadius:12,borderWidth:1,borderColor:'#52525b'},selected:{borderColor:'#ff6688',backgroundColor:'#27272a'},button:{backgroundColor:'#881337',padding:12,borderRadius:14,minHeight:44},disabled:{opacity:0.4}});
+const s=StyleSheet.create({composerCard:{backgroundColor:'#141419',borderWidth:1,borderColor:'#303039',borderRadius:20,padding:16,gap:12},composerTrigger:{minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},plus:{color:'#ff779b',fontSize:26,fontWeight:'600'},feedHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'},feedCard:{gap:14,padding:18,backgroundColor:'#141419',borderWidth:1,borderColor:'#303039',borderRadius:20},authorRow:{flexDirection:'row',alignItems:'center',gap:12},monogram:{width:44,height:44,borderRadius:22,backgroundColor:'#38202c',alignItems:'center',justifyContent:'center'},monogramText:{color:'#ff9ab0',fontWeight:'700',fontSize:16},author:{color:'#fff',fontWeight:'700',fontSize:16},postBody:{color:'#f4f4f5',fontSize:16,lineHeight:25},actions:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,borderTopWidth:1,borderTopColor:'#303039',paddingTop:6},secondary:{minHeight:44,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:12,paddingVertical:8,borderRadius:10},secondaryText:{color:'#e4b5c3',fontSize:14,fontWeight:'600'},group:{gap:12},item:{gap:8,padding:12,borderWidth:1,borderColor:'#52525b',borderRadius:14},title:{color:'#fff',fontSize:20,fontWeight:'700'},text:{color:'#fff',fontSize:15},hint:{color:'#a1a1aa',fontSize:13},input:{backgroundColor:'#1c1c25',color:'#fff',borderColor:'#52525b',borderWidth:1,borderRadius:14,padding:14,minHeight:140,textAlignVertical:'top'},choice:{padding:12,minHeight:44,borderRadius:12,borderWidth:1,borderColor:'#52525b'},selected:{borderColor:'#ff6688',backgroundColor:'#27272a'},button:{backgroundColor:'#881337',padding:12,borderRadius:14,minHeight:44},disabled:{opacity:0.4}});
