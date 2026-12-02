@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {Modal,View,Text,TextInput,Pressable,ScrollView,StyleSheet,Platform,Linking} from 'react-native';
 import {supabase,isSupabaseConfigured} from '../lib/supabase';
 
+import IdentityProfileEditor from './IdentityProfileEditor';
 import {privateVideoEnabled} from '../lib/privateVideo';
 import {parseRecoveryConfirmation,createEmailConfirmationHandler} from '../lib/identityEmailCallback';
 
@@ -26,6 +27,7 @@ export default function IdentityCenter(){
  const [recoveryToken,setRecoveryToken]=useState<string|null>(null);
  const [recovering,setRecovering]=useState(false);
  const [account,setAccount]=useState(false);
+ const [ownerId,setOwnerId]=useState<string|null>(null);
  const [verification,setVerification]=useState<'unknown'|'confirmed'|'pending'>('unknown');
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
@@ -50,8 +52,8 @@ export default function IdentityCenter(){
  useEffect(()=>{
   if(!isSupabaseConfigured)return;
   let active=true;
-  void supabase.auth.getSession().then(({data})=>{if(active)setAccount(Boolean(data.session));}).catch(()=>{});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(!active)return;setAccount(Boolean(session));if(event==='PASSWORD_RECOVERY'&&session&&recoveryRedirect()){setRecovering(true);setPassword('');setConfirmation('');setNotice('');setMode('recovery');setOpen(true);}if(event==='SIGNED_OUT'){setRecovering(false);setMode('login');}});
+  void supabase.auth.getSession().then(({data})=>{if(active){setAccount(Boolean(data.session));setOwnerId(data.session?.user.id??null);}}).catch(()=>{});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(!active)return;setAccount(Boolean(session));setOwnerId(session?.user.id??null);if(event==='PASSWORD_RECOVERY'&&session&&recoveryRedirect()){setRecovering(true);setPassword('');setConfirmation('');setNotice('');setMode('recovery');setOpen(true);}if(event==='SIGNED_OUT'){setRecovering(false);setMode('login');}});
   return ()=>{active=false;subscription.unsubscribe();};
  },[]);
  useEffect(()=>{
@@ -146,6 +148,7 @@ export default function IdentityCenter(){
       {account?<>
        <Text accessibilityLiveRegion="polite" style={s.text}>{verification==='confirmed'?'E-Mail-Adresse bestätigt.':verification==='pending'?'E-Mail-Adresse noch nicht bestätigt.':'E-Mail-Status derzeit nicht geprüft.'}</Text>
        <Text style={s.text}>Die E-Mail-Bestätigung ersetzt keine Beta-Zugangsfreigabe.</Text>
+       {privateVideoEnabled&&ownerId&&<IdentityProfileEditor key={ownerId} ownerId={ownerId}/>}
        {action('Abmelden',()=>void logout(),busy)}
       </>:<>
        <TextInput accessibilityLabel="E-Mail" placeholder="E-Mail" placeholderTextColor="#a1a1aa" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
