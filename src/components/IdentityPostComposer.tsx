@@ -10,6 +10,7 @@ type Post={id:string;body:string;visibility:Visibility;state:'draft'|'published'
 type FeedPost={id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [likes,setLikes]=useState<Record<string,{like_count:number;liked_by_me:boolean}>>({});
  const [feedImage,setFeedImage]=useState<{id:string;uri:string}|null>(null);
  const [preview,setPreview]=useState<string|null>(null);
  const [imageSaved,setImageSaved]=useState(false);
@@ -53,12 +54,34 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   }catch{if(active.current)setNotice('Kein freigegebenes Bild verfügbar.');}
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
+ async function readLikes(posts:FeedPost[]){
+  const entries=await Promise.all(posts.map(async p=>{
+   const r=await supabase.rpc('identity_post_like_summary',{p_post:p.id});
+   const v=r.data?.[0];
+   return [p.id,!r.error&&v&&Number.isSafeInteger(v.like_count)&&v.like_count>=0&&typeof v.liked_by_me==='boolean'?v:null] as const;
+  }));
+  if(active.current)setLikes(old=>{const next={...old};for(const [id,v] of entries){if(v)next[id]=v;else delete next[id];}return next;});
+ }
+ async function toggleLike(id:string){
+  if(lock.current||!ready||!likes[id])return;
+  lock.current=true;setBusy(true);setNotice('');
+  try{
+   await authorize();
+   const r=await supabase.rpc('identity_post_like',{p_post:id,p_liked:!likes[id].liked_by_me});
+   if(r.error)throw r.error;
+   await authorize();
+   await readLikes(feed.filter(p=>p.id===id));
+  }catch{if(active.current){setLikes(old=>{const next={...old};delete next[id];return next;});setNotice('Like-Status nicht verfügbar. Bitte Beiträge aktualisieren.');}}
+  finally{lock.current=false;if(active.current)setBusy(false);}
+ }
  async function refresh(){
+  setLikes({});
   setFeedImage(null);
   await authorize();
   const [m,f]=await Promise.all([supabase.rpc('identity_post_mine'),supabase.rpc('identity_post_feed',{p_limit:30})]);
   if(m.error||f.error)throw Error('load');
   if(active.current){setMine(m.data??[]);setFeed(f.data??[]);setMore((f.data??[]).length===30);setReady(true);}
+  await readLikes(f.data??[]);
  }
  function reset(){setPreview(null);setImageSaved(false);setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
  async function uploadImage(){
@@ -110,6 +133,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
     const r=await supabase.rpc('identity_post_feed',{p_before:last.published_at,p_before_id:last.id,p_limit:30});
     if(r.error)throw r.error;
     if(active.current){const next:FeedPost[]=r.data??[];setFeed(old=>[...old,...next.filter(p=>!old.some(x=>x.id===p.id))]);setMore(next.length===30);}
+    await readLikes(r.data??[]);
     return;
    }
    await refresh();
@@ -140,7 +164,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:button('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <Text style={s.title}>Neueste Beiträge</Text>
-  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:button('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
+  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:button('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
   {ready&&!feed.length&&<Text style={s.hint}>Noch keine sichtbaren Beiträge.</Text>}
   {more&&button('Ältere Beiträge laden',()=>void run('more'))}
   {busy&&<Text style={s.hint}>Beiträge werden verarbeitet …</Text>}
