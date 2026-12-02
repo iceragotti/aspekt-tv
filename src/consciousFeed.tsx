@@ -48,38 +48,7 @@ const COLORS = {
   border: '#33333D',
 };
 
-const DEFAULT_POSTS: ConsciousFeedPost[] = [
-  {
-    id: 'studio-briefing',
-    author: 'ASPEKT Redaktion',
-    handle: '@aspekt',
-    category: 'News',
-    text: 'Was heute wichtig ist: ein kompakter Überblick über die Themen des Tages – mit Quellen und unterschiedlichen Perspektiven.',
-    createdAt: 3,
-    following: true,
-    focus: true,
-  },
-  {
-    id: 'community-perspective',
-    author: 'Mara K.',
-    handle: '@marak',
-    category: 'Community',
-    text: 'Welche Frage sollte in der nächsten Gesprächsrunde unbedingt gestellt werden? Wir sammeln Vorschläge aus der Community.',
-    createdAt: 2,
-    following: true,
-    focus: false,
-  },
-  {
-    id: 'deep-dive',
-    author: 'ASPEKT Analyse',
-    handle: '@analyse',
-    category: 'Hintergrund',
-    text: 'Ein Thema, mehrere Blickwinkel: Der Hintergrundbeitrag ordnet die wichtigsten Entwicklungen ein und verlinkt weiterführende Informationen.',
-    createdAt: 1,
-    following: false,
-    focus: true,
-  },
-];
+const DEFAULT_POSTS: ConsciousFeedPost[] = [];
 
 const getDayKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
@@ -769,10 +738,9 @@ export function ConsciousFeed({
 
       <View style={styles.endCard}>
         <View style={styles.endMark} />
-        <Text style={styles.endTitle}>Auf dem aktuellen Stand</Text>
+        <Text style={styles.endTitle}>{visiblePosts.length ? 'Auf dem aktuellen Stand' : 'Noch keine Beiträge in dieser Ansicht'}</Text>
         <Text style={styles.endText}>
-          Du hast alle Beiträge in diesem Feed gesehen. Gönn dir eine Pause oder
-          komm später wieder.
+          {visiblePosts.length ? 'Du hast alle geladenen Beiträge in dieser Ansicht gesehen.' : 'Hier werden keine Beispielbeiträge angezeigt.'}
         </Text>
       </View>
       <SessionLimitNotice
