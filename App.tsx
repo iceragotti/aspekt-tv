@@ -1118,7 +1118,7 @@ export default function App() {
       <View style={styles.shell}>
         <View style={[styles.topbar, isCompact && styles.topbarCompact]}>
           <TouchableOpacity accessibilityRole="button" onPress={() => setTab(process.env.EXPO_PUBLIC_VIDEO_STAGING === 'true' ? 'ASPEKT NEXT' : 'News')}>
-            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>{tab === 'ASPEKT NEXT' ? ' NEXT' : '.TV'}</Text></Text>
+            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>{tab === 'ASPEKT NEXT' ? '.NEXT' : '.TV'}</Text></Text>
           </TouchableOpacity>
           <View style={styles.topActions}>
             <IdentityCenter onOwnerChange={setSocialOwner} showPosts={tab !== 'ASPEKT NEXT'} />
@@ -1197,7 +1197,15 @@ export default function App() {
 
         <ScrollView contentContainerStyle={styles.content}>
           {tab === 'ASPEKT NEXT' && (
-            <View style={{ width: '100%', maxWidth: 820, alignSelf: 'center', padding: isCompact ? 12 : 24, gap: 18 }}>
+            <View style={{ width: '100%', maxWidth: 1240, alignSelf: 'center', padding: isCompact ? 12 : 24, gap: 18, flexDirection: isCompact ? 'column' : 'row', alignItems: 'flex-start' }}>
+              <View accessibilityLabel="ASPEKT NEXT Navigation" style={{ width: isCompact ? '100%' : 170, flexDirection: isCompact ? 'row' : 'column', flexWrap: 'wrap', gap: 8 }}>
+                {([{label:'Home',destination:'ASPEKT NEXT'},{label:'Video & Shorts',destination:'ASPEKT VIDEO'},{label:'Freedom',destination:'ASPEKT FREEDOM'},{label:'Hilfe & Schutz',destination:'Hilfe & Schutz'},{label:'ASPEKT.TV',destination:'News'}] as const).map(item=>(
+                  <TouchableOpacity key={item.destination} accessibilityRole="button" accessibilityState={{selected:item.destination==='ASPEKT NEXT'}} onPress={()=>setTab(item.destination)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,backgroundColor:item.destination==='ASPEKT NEXT'?'#38202c':'#17171d'}}>
+                    <Text style={{color:item.destination==='ASPEKT NEXT'?'#ff9ab0':'#e4e4e7',fontWeight:'700'}}>{item.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={{ flex: isCompact ? undefined : 1, width: isCompact ? '100%' : undefined, minWidth: 0, gap: 18 }}>
               <View style={{ backgroundColor: '#171218', borderColor: '#522438', borderWidth: 1, borderRadius: 22, padding: 24, gap: 12 }}>
                 <Text style={{ color: '#ff7195', fontSize: 12, fontWeight: '800', letterSpacing: 2 }}>BE FREE. BE YOU.</Text>
                 <Text style={{ color: '#ffffff', fontSize: isCompact ? 26 : 32, fontWeight: '900' }}>Deine Perspektive zählt.</Text>
@@ -1209,13 +1217,17 @@ export default function App() {
                 <Text style={{ color: '#c9c4cc', lineHeight: 22 }}>Der neue Community-Feed wird mit echten ASPEKT-ID-Konten verbunden. Die bisherige Vorschau wird hier nicht angezeigt.</Text>
                 <Text style={{ color: '#ff7195', lineHeight: 22 }}>Dein Konto erreichst du über ASPEKT ID / Mein Konto oben.</Text>
               </View>}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'Hilfe & Schutz', 'News'] as const).map((destination) => (
-                  <TouchableOpacity key={destination} accessibilityRole="button" onPress={() => setTab(destination)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#653047', backgroundColor: '#21151d' }}>
-                    <Text style={{ color: '#ffffff', fontWeight: '700' }}>{destination === 'News' ? 'ASPEKT.TV' : destination}</Text>
-                  </TouchableOpacity>
-                ))}
               </View>
+              {!isCompact && <View style={{width:190,gap:12}}>
+                <View style={{backgroundColor:'#17171d',borderRadius:18,padding:16,gap:8}}>
+                  <Text style={{color:'#ff9ab0',fontWeight:'700'}}>Dein Conscious Feed</Text>
+                  <Text style={{color:'#c9c4cc',lineHeight:21}}>Aktuelle Beiträge in zeitlicher Reihenfolge. Deine Sichtbarkeit bestimmst du selbst.</Text>
+                </View>
+                <View style={{backgroundColor:'#17171d',borderRadius:18,padding:16,gap:8}}>
+                  <Text style={{color:'#fff',fontWeight:'700'}}>BE FREE. BE YOU.</Text>
+                  <Text style={{color:'#c9c4cc',lineHeight:21}}>Offener Dialog. Unterschiedliche Perspektiven. Respektvolle Debatten.</Text>
+                </View>
+              </View>}
             </View>
           )}
           {tab === 'ASPEKT VIDEO' && <VideoCenter onFreedom={() => setTab('ASPEKT FREEDOM')} />}
