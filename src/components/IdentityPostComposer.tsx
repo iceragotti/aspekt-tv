@@ -23,6 +23,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  const [deleteComment,setDeleteComment]=useState<string|null>(null);
  const [commentMore,setCommentMore]=useState(false);
  const [likes,setLikes]=useState<Record<string,{like_count:number;liked_by_me:boolean}>>({});
+ const [imageAvailable,setImageAvailable]=useState<Record<string,boolean>>({});
  const [feedImage,setFeedImage]=useState<{id:string;uri:string}|null>(null);
  const [preview,setPreview]=useState<string|null>(null);
  const [imageSaved,setImageSaved]=useState(false);
@@ -65,6 +66,16 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    if(active.current)setFeedImage({id,uri});
   }catch{if(active.current)setNotice('Kein freigegebenes Bild verfügbar.');}
   finally{lock.current=false;if(active.current)setBusy(false);}
+ }
+ async function readImageAvailability(posts:FeedPost[]){
+  const entries=await Promise.all(posts.map(async p=>{
+   try{
+    const r=await supabase.rpc('identity_post_image_path',{p_post:p.id});
+    return [p.id,!r.error&&typeof r.data==='string'&&r.data.startsWith(p.id+'/')] as const;
+   }catch{return [p.id,false] as const;}
+  }));
+  await authorize();
+  if(active.current)setImageAvailable(old=>{const next={...old};for(const [id,available] of entries)next[id]=available;return next;});
  }
  async function readBadges(posts:FeedPost[]){
   const entries=await Promise.all([...new Set(posts.map(p=>p.owner_id))].map(async id=>{
@@ -134,11 +145,12 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   setDiscussion(null);setComments([]);setCommentText('');setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentMore(false);
   setLikes({});
   setFeedImage(null);
+  setImageAvailable({});
   await authorize();
   const [m,f]=await Promise.all([supabase.rpc('identity_post_mine'),supabase.rpc('identity_post_feed',{p_limit:30})]);
   if(m.error||f.error)throw Error('load');
   if(active.current){setMine(m.data??[]);setFeed(f.data??[]);setMore((f.data??[]).length===30);setReady(true);}
-  await Promise.all([readLikes(f.data??[]),readCommentCounts(f.data??[]),readBadges(f.data??[])]);
+  await Promise.all([readLikes(f.data??[]),readCommentCounts(f.data??[]),readBadges(f.data??[]),readImageAvailability(f.data??[])]);
  }
  function reset(){setPreview(null);setImageSaved(false);setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
  async function uploadImage(){
@@ -190,7 +202,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
     const r=await supabase.rpc('identity_post_feed',{p_before:last.published_at,p_before_id:last.id,p_limit:30});
     if(r.error)throw r.error;
     if(active.current){const next:FeedPost[]=r.data??[];setFeed(old=>[...old,...next.filter(p=>!old.some(x=>x.id===p.id))]);setMore(next.length===30);}
-    await Promise.all([readLikes(r.data??[]),readCommentCounts(r.data??[]),readBadges(r.data??[])]);
+    await Promise.all([readLikes(r.data??[]),readCommentCounts(r.data??[]),readBadges(r.data??[]),readImageAvailability(r.data??[])]);
     return;
    }
    await refresh();
@@ -245,7 +257,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    <TextInput accessibilityLabel="Kommentartext" style={s.input} multiline maxLength={2000} editable={!busy} value={commentText} onChangeText={setCommentText}/>
    {button(editComment?'Änderung speichern':'Absenden',()=>void discussionAction(p.id,'send'),!commentText.trim())}
    {(replyTo||editComment||deleteComment)&&button('Abbrechen',()=>{setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentText('');})}
-  </View>}{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:secondary('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
+  </View>}{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:imageAvailable[p.id]?secondary('Bild anzeigen',()=>void loadFeedImage(p.id),!ready):null}</View>)}
   {ready&&!feed.length&&<Text style={s.hint}>Noch keine sichtbaren Beiträge.</Text>}
   {more&&button('Ältere Beiträge laden',()=>void run('more'))}
   {busy&&<Text style={s.hint}>Beiträge werden verarbeitet …</Text>}
