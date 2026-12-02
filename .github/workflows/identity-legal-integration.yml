@@ -41,7 +41,10 @@ jobs:
             *) echo "Refusing non-local database"; exit 1 ;;
           esac
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/tests/identity_legal_foundation.sql"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/tests/identity_legal_registration.sql"
+          # The local postgres login cannot assume the managed Auth role.
+          # Use the disposable container's administrative socket for fixture setup
+          # and SET ROLE; the SQL assertions still execute as the intended roles.
+          docker exec -i supabase_db_identity-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/tests/identity_legal_registration.sql"
       - name: Stop temporary services
         if: always()
         run: |
