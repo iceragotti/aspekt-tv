@@ -5,7 +5,7 @@ on:
     branches: [feature/social-core-1]
     paths:
       - 'supabase/migrations/*identity_legal*.sql'
-      - 'supabase/tests/identity_legal_foundation.sql'
+      - 'supabase/tests/identity_legal*.sql'
       - '.github/workflows/identity-legal-integration.yml'
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
           supabase init
           mkdir -p supabase/migrations
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261201193000_identity_legal_foundation.sql" supabase/migrations/
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261202030000_identity_legal_registration.sql" supabase/migrations/
           supabase start
       - name: Execute SQL access-control tests
         run: |
@@ -40,6 +41,7 @@ jobs:
             *) echo "Refusing non-local database"; exit 1 ;;
           esac
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/tests/identity_legal_foundation.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/supabase/tests/identity_legal_registration.sql"
       - name: Stop temporary services
         if: always()
         run: |
