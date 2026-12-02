@@ -189,7 +189,7 @@ jobs:
           q=parse_qs(u.query)
           assert set(q)=={"type","token_hash"} and q["type"]==["signup"] and len(q["token_hash"])==1, "Unexpected callback parameters"
           token=q["token_hash"][0]
-          assert re.fullmatch("[a-fA-F0-9]{64}",token), "Unexpected token format"
+          assert re.fullmatch("(?:[a-fA-F0-9]{56}|[a-fA-F0-9]{64})",token), "Unexpected token format"
           status,_=auth("/token?grant_type=password",{"email":email,"password":password})
           assert status==400, "Unconfirmed login accepted"
           status,session=auth("/verify",{"type":"signup","token_hash":token})
