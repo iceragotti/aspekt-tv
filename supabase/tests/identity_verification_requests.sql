@@ -24,6 +24,10 @@ end $$;
 select set_config('request.jwt.claim.sub','50000000-0000-4000-8000-000000000002',true);
 do $$ begin
  if exists(select 1 from public.identity_verification_requests()) then raise exception 'Foreign request exposed'; end if;
+ begin
+  perform public.identity_verification_queue();
+  raise exception 'Unauthorized queue access';
+ exception when insufficient_privilege then null; end;
  perform public.identity_verification_withdraw(current_setting('test.request_id')::uuid);
 end $$;
 reset role;
@@ -38,6 +42,9 @@ do $$ begin
  exception when insufficient_privilege then null; end;
 end $$;
 select set_config('request.jwt.claim.sub','50000000-0000-4000-8000-000000000002',true);
+do $ begin
+ if not exists(select 1 from public.identity_verification_queue() where id=current_setting('test.request_id')::uuid) then raise exception 'Reviewer queue missing request'; end if;
+end $;
 select public.identity_verification_review(current_setting('test.request_id')::uuid,'reviewing','review_started');
 select public.identity_verification_review(current_setting('test.request_id')::uuid,'declined','insufficient_evidence');
 reset role;
