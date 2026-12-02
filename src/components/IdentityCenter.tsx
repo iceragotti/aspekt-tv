@@ -65,7 +65,7 @@ export default function IdentityCenter(){
  },[open,account]);
  useEffect(()=>{
   if(!privateVideoEnabled)return;
-  const receive=(url:string|null)=>{
+  const receive=(url:string|null|undefined)=>{
    const token=parseRecoveryConfirmation(url,Platform.OS==='web'?window.location.origin:undefined);
    if(!token)return;
    if(Platform.OS==='web')window.history.replaceState(null,'','/');
