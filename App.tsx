@@ -30,7 +30,7 @@ type PulseReaction = '❤️' | '😂' | '👍' | '😮';
 type PulseFeedFilter = 'Alle' | 'Neu' | 'Gefolgt';
 type ReactionCounts = Partial<Record<PulseReaction, number>>;
 type PulseNoticeTone = 'success' | 'error' | 'info';
-type SupportTab = 'ASPEKT VIDEO' | 'ASPEKT FREEDOM' | 'News' | 'Live TV' | 'ASPEKT PULSE' | 'Shorts' | 'Team' | 'Redaktion' | 'Hilfe & Schutz' | 'Support';
+type SupportTab = 'ASPEKT NEXT' | 'ASPEKT VIDEO' | 'ASPEKT FREEDOM' | 'News' | 'Live TV' | 'ASPEKT PULSE' | 'Shorts' | 'Team' | 'Redaktion' | 'Hilfe & Schutz' | 'Support';
 type DirectChannelKey = 'telegram' | 'x' | 'press';
 type DirectChannelLinks = Record<DirectChannelKey, string>;
 
@@ -298,7 +298,7 @@ export default function App() {
       ? initial.directChannelLinks.press
       : '',
   };
-  const [tab, setTab] = useState<SupportTab>('News');
+  const [tab, setTab] = useState<SupportTab>(process.env.EXPO_PUBLIC_VIDEO_STAGING === 'true' ? 'ASPEKT NEXT' : 'News');
   const [articles, setArticles] = useState<Article[]>(initial.articles ?? INITIAL_ARTICLES);
   const [posts, setPosts] = useState<SocialPost[]>(initial.posts ?? INITIAL_POSTS);
   const [stories, setStories] = useState<Story[]>(initial.stories ?? INITIAL_STORIES);
@@ -1115,7 +1115,7 @@ export default function App() {
       <View style={styles.shell}>
         <View style={[styles.topbar, isCompact && styles.topbarCompact]}>
           <TouchableOpacity onPress={() => setTab('News')}>
-            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>.TV</Text></Text>
+            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>{tab === 'ASPEKT NEXT' ? ' NEXT' : '.TV'}</Text></Text>
           </TouchableOpacity>
           <View style={styles.topActions}>
             <IdentityCenter />
@@ -1156,6 +1156,7 @@ export default function App() {
           <TouchableOpacity style={styles.navItem} onPress={() => setTab('Live TV')}>
             <Text style={styles.liveNav}>● LIVE-TV</Text>
           </TouchableOpacity>
+          {process.env.EXPO_PUBLIC_VIDEO_STAGING === 'true' && <TouchableOpacity accessibilityRole="button" style={styles.pulseNav} onPress={() => setTab('ASPEKT NEXT')}><Text style={styles.pulseNavText}>ASPEKT NEXT</Text></TouchableOpacity>}
           <TouchableOpacity style={styles.pulseNav} onPress={() => setTab('ASPEKT PULSE')}>
             <Text style={styles.pulseNavText}>ASPEKT PULSE</Text>
           </TouchableOpacity>
@@ -1187,6 +1188,28 @@ export default function App() {
         </View>}
 
         <ScrollView contentContainerStyle={styles.content}>
+          {tab === 'ASPEKT NEXT' && (
+            <View style={{ width: '100%', maxWidth: 760, alignSelf: 'center', padding: 18, gap: 18 }}>
+              <View style={{ backgroundColor: '#171218', borderColor: '#522438', borderWidth: 1, borderRadius: 22, padding: 24, gap: 12 }}>
+                <Text style={{ color: '#ff7195', fontSize: 12, fontWeight: '800', letterSpacing: 2 }}>BE FREE. BE YOU.</Text>
+                <Text style={{ color: '#ffffff', fontSize: 32, fontWeight: '900' }}>Deine Perspektive zählt.</Text>
+                <Text style={{ color: '#c9c4cc', fontSize: 16, lineHeight: 24 }}>Deine Stimme. Deine Perspektive. Deine Freiheit.</Text>
+              </View>
+              <Text style={{ color: '#ffffff', fontSize: 20, fontWeight: '800' }}>Conscious Feed</Text>
+              <View style={{ backgroundColor: '#17171d', borderRadius: 18, padding: 20, gap: 12 }}>
+                <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '700' }}>Deine Community</Text>
+                <Text style={{ color: '#c9c4cc', lineHeight: 22 }}>Der neue Community-Feed wird mit echten ASPEKT-ID-Konten verbunden. Die bisherige Vorschau wird hier nicht angezeigt.</Text>
+                <Text style={{ color: '#ff7195', lineHeight: 22 }}>Dein Konto erreichst du über ASPEKT ID / Mein Konto oben.</Text>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'News'] as const).map((destination) => (
+                  <TouchableOpacity key={destination} accessibilityRole="button" onPress={() => setTab(destination)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#653047', backgroundColor: '#21151d' }}>
+                    <Text style={{ color: '#ffffff', fontWeight: '700' }}>{destination === 'News' ? 'ASPEKT.TV' : destination}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
           {tab === 'ASPEKT VIDEO' && <VideoCenter onFreedom={() => setTab('ASPEKT FREEDOM')} />}
           {tab === 'ASPEKT FREEDOM' && (
             <View style={styles.pulseFilterPanel}>
