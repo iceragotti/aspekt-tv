@@ -1,17 +1,29 @@
 import React,{useEffect,useState} from 'react';
-import {Modal,View,Text,TextInput,Pressable,ScrollView,StyleSheet} from 'react-native';
+import {Modal,View,Text,TextInput,Pressable,ScrollView,StyleSheet,Platform} from 'react-native';
 import {supabase,isSupabaseConfigured} from '../lib/supabase';
+
+import {privateVideoEnabled} from '../lib/privateVideo';
+import {BETA_AUTH_CALLBACK_URL} from '../lib/nativeAuthCallback';
+
+function recoveryRedirect():string|null{
+ if(!privateVideoEnabled)return null;
+ if(Platform.OS!=='web')return BETA_AUTH_CALLBACK_URL;
+ if(typeof window==='undefined')return null;
+ const u=new URL(window.location.href);
+ return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u.origin)?u.origin+'/':null;
+}
 
 type LegalDocument={id:string;kind:string;version:string;body:string;published_at:string};
 const legalLabels:Record<string,string>={terms:'AGB',privacy:'Datenschutz',community:'Community-Regeln',imprint:'Impressum'};
 export default function IdentityCenter(){
  const [open,setOpen]=useState(false);
- const [mode,setMode]=useState<'login'|'register'|'legal'>('login');
+ const [mode,setMode]=useState<'login'|'register'|'legal'|'forgot'|'recovery'>('login');
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
  const [registrationPassword,setRegistrationPassword]=useState('');
  const [confirmation,setConfirmation]=useState('');
  const [accepted,setAccepted]=useState<string[]>([]);
+ const [recovering,setRecovering]=useState(false);
  const [account,setAccount]=useState(false);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
@@ -37,10 +49,10 @@ export default function IdentityCenter(){
   if(!isSupabaseConfigured)return;
   let active=true;
   void supabase.auth.getSession().then(({data})=>{if(active)setAccount(Boolean(data.session));}).catch(()=>{});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(active)setAccount(Boolean(session));});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(!active)return;setAccount(Boolean(session));if(event==='PASSWORD_RECOVERY'&&session&&recoveryRedirect()){setRecovering(true);setPassword('');setConfirmation('');setNotice('');setMode('recovery');setOpen(true);}if(event==='SIGNED_OUT'){setRecovering(false);setMode('login');}});
   return ()=>{active=false;subscription.unsubscribe();};
  },[]);
- const close=()=>{setOpen(false);setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setNotice('');};
+ const close=()=>{if(recovering)return;setOpen(false);setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setNotice('');};
  async function login(){
   if(busy||!isSupabaseConfigured)return;
   setBusy(true);setNotice('');
@@ -50,6 +62,26 @@ export default function IdentityCenter(){
    setPassword('');setNotice('Anmeldung erfolgreich. Bestehende Zugangsregeln gelten weiterhin.');
   }catch{setNotice('Anmeldung nicht möglich. Bitte Zugangsdaten prüfen.');}
   finally{setBusy(false);}
+ }
+ async function requestRecovery(){
+  const redirectTo=recoveryRedirect();
+  if(busy||!redirectTo||!email.trim())return;
+  setBusy(true);setNotice('');
+  try{await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo});}
+  catch{}
+  finally{setNotice('Falls ein Konto existiert, erhältst du einen Link zur Passwort-Wiederherstellung.');setBusy(false);}
+ }
+ async function finishRecovery(){
+  if(busy||!recovering||!recoveryRedirect()||password.length<12||password.length>128||password!==confirmation)return;
+  setBusy(true);setNotice('');
+  try{
+   const {error}=await supabase.auth.updateUser({password});
+   if(error)throw error;
+   const result=await supabase.auth.signOut({scope:'global'});
+   if(result.error)throw result.error;
+   setRecovering(false);setMode('login');setNotice('Passwort gespeichert. Bitte erneut anmelden.');
+  }catch{setNotice('Vorgang nicht vollständig abgeschlossen. Bitte erneut versuchen oder einen neuen Link anfordern.');}
+  finally{setPassword('');setConfirmation('');setBusy(false);}
  }
  async function logout(){
   if(busy)return;
@@ -64,21 +96,35 @@ export default function IdentityCenter(){
  const validDraft=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())&&registrationPassword.length>=12&&registrationPassword===confirmation&&legalComplete;
  const action=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={disabled} onPress={fn} style={[s.button,disabled&&s.disabled]}><Text style={s.text}>{label}</Text></Pressable>;
  return <>
-  <Pressable accessibilityRole="button" onPress={()=>{setMode('login');setOpen(true);}} style={s.header}><Text style={s.accent}>{account?'Mein Konto':'ASPEKT ID'}</Text></Pressable>
+  <Pressable accessibilityRole="button" onPress={()=>{setMode(recovering?'recovery':'login');setOpen(true);}} style={s.header}><Text style={s.accent}>{account?'Mein Konto':'ASPEKT ID'}</Text></Pressable>
   <Modal visible={open} animationType="slide" onRequestClose={close}>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.screen}>
     <View style={s.panel}>
      <Text style={s.brand}>ASPEKT ID</Text>
      <Text style={s.title}>Deine Stimme. Deine Freiheit.</Text>
-     {action('Schließen / als Gast weiter',close)}
+     {!recovering&&action('Schließen / als Gast weiter',close)}
      {mode==='login'&&<>
       <Text style={s.title}>{account?'Mein Konto':'Anmelden'}</Text>
       {account?action('Abmelden',()=>void logout(),busy):<>
        <TextInput accessibilityLabel="E-Mail" placeholder="E-Mail" placeholderTextColor="#a1a1aa" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
        <TextInput accessibilityLabel="Passwort" placeholder="Passwort" placeholderTextColor="#a1a1aa" secureTextEntry autoComplete="current-password" value={password} onChangeText={setPassword} style={s.input}/>
        {action('Anmelden',()=>void login(),busy||!isSupabaseConfigured||!email.trim()||!password)}
+       {action('Passwort vergessen?',()=>{setPassword('');setNotice('');setMode('forgot');},!recoveryRedirect())}
        {action('Neues Konto erstellen',()=>{setPassword('');setMode('register');})}
       </>}
+     </>}
+     {mode==='forgot'&&<>
+      <Text style={s.title}>Passwort wiederherstellen</Text>
+      <TextInput accessibilityLabel="E-Mail" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
+      {action('Wiederherstellungslink anfordern',()=>void requestRecovery(),busy||!recoveryRedirect()||!email.trim())}
+      {action('Zur Anmeldung',()=>{setNotice('');setMode('login');},busy)}
+     </>}
+     {mode==='recovery'&&<>
+      <Text style={s.title}>Neues Passwort festlegen</Text>
+      <TextInput accessibilityLabel="Neues Passwort" secureTextEntry autoComplete="new-password" maxLength={128} value={password} onChangeText={setPassword} style={s.input}/>
+      <TextInput accessibilityLabel="Passwort wiederholen" secureTextEntry autoComplete="new-password" maxLength={128} value={confirmation} onChangeText={setConfirmation} style={s.input}/>
+      {action('Passwort speichern',()=>void finishRecovery(),busy||!recovering||password.length<12||password!==confirmation)}
+      {action('Abbrechen und abmelden',()=>void logout(),busy)}
      </>}
      {mode==='register'&&<>
       <Text style={s.title}>Konto erstellen</Text>
@@ -113,7 +159,7 @@ export default function IdentityCenter(){
       <Text style={s.text}>Es werden hier noch keine Zustimmungen erhoben.</Text>
       {action('Zurück',()=>setMode('login'))}
      </>}
-     {mode!=='legal'&&action('AGB · Datenschutz · Impressum',()=>{setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setMode('legal');})}
+     {!recovering&&mode!=='legal'&&action('AGB · Datenschutz · Impressum',()=>{setPassword('');setRegistrationPassword('');setConfirmation('');setAccepted([]);setMode('legal');})}
      {!!notice&&<Text accessibilityLiveRegion="polite" style={s.text}>{notice}</Text>}
     </View>
    </ScrollView>
