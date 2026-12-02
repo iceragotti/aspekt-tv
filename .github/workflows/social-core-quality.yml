@@ -24,6 +24,8 @@ jobs:
       - run: npx --no-install tsc --noEmit
       - run: node scripts/test-beta-security-audit.mjs
       - run: node scripts/test-native-auth-callback.mjs
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: node scripts/test-post-image.mjs
       - run: npx --no-install expo export --platform web
         env:
           EXPO_PUBLIC_TRUST_STAGING: 'false'
