@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npx --no-install tsc --noEmit
       - run: node scripts/test-beta-security-audit.mjs
+      - run: node scripts/test-native-auth-callback.mjs
       - run: npx --no-install expo export --platform web
         env:
           EXPO_PUBLIC_TRUST_STAGING: 'false'
