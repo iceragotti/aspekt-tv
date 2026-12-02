@@ -26,7 +26,8 @@ export function parseNativeAuthCallback(value: unknown): ParsedNativeAuthCallbac
       if(values.length === 1 && /^[a-zA-Z0-9._~-]{8,2048}$/.test(code)) return {kind:'code',code};
     }
     if(keys.length >= 1 && keys.every(k=>['error','error_code','error_description'].includes(k)) &&
-      query.has('error') && query.getAll('error').length === 1) return {kind:'error'};
+      query.has('error') && keys.every(k=>query.getAll(k).length === 1) &&
+      Boolean(query.get('error')?.trim())) return {kind:'error'};
   } catch {}
   return {kind:'reject'};
 }
