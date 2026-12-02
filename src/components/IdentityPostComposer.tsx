@@ -10,6 +10,7 @@ type Post={id:string;body:string;visibility:Visibility;state:'draft'|'published'
 type FeedPost={id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [feedImage,setFeedImage]=useState<{id:string;uri:string}|null>(null);
  const [preview,setPreview]=useState<string|null>(null);
  const [imageSaved,setImageSaved]=useState(false);
  const [body,setBody]=useState('');
@@ -30,7 +31,30 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   const gate=await supabase.rpc('beta_is_onboarded');
   if(gate.error||gate.data!==true||!active.current)throw Error('gate');
  }
+ async function loadFeedImage(id:string){
+  if(lock.current||!ready)return;
+  lock.current=true;setBusy(true);setFeedImage(null);setNotice('');
+  try{
+   await authorize();
+   const path=await supabase.rpc('identity_post_image_path',{p_post:id});
+   if(path.error||typeof path.data!=='string')throw Error('unavailable');
+   const parts=path.data.split('/');
+   if(parts.length!==2||parts[0]!==id||!/^[-a-f0-9]{36}\.jpg$/.test(parts[1]))throw Error('path');
+   const image=await supabase.storage.from('aspekt-post-images-clean').download(path.data);
+   if(image.error||!image.data||image.data.size<4||image.data.size>5242880)throw Error('image');
+   const uri=await new Promise<string>((resolve,reject)=>{
+    const reader=new FileReader();reader.onerror=()=>reject(Error('read'));reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(Error('read'));reader.readAsDataURL(image.data);
+   });
+   if(!uri.startsWith('data:image/jpeg;base64,'))throw Error('format');
+   await authorize();
+   const check=await supabase.rpc('identity_post_image_path',{p_post:id});
+   if(check.error||check.data!==path.data)throw Error('access');
+   if(active.current)setFeedImage({id,uri});
+  }catch{if(active.current)setNotice('Kein freigegebenes Bild verfügbar.');}
+  finally{lock.current=false;if(active.current)setBusy(false);}
+ }
  async function refresh(){
+  setFeedImage(null);
   await authorize();
   const [m,f]=await Promise.all([supabase.rpc('identity_post_mine'),supabase.rpc('identity_post_feed',{p_limit:30})]);
   if(m.error||f.error)throw Error('load');
@@ -116,7 +140,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:button('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <Text style={s.title}>Neueste Beiträge</Text>
-  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text></View>)}
+  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:button('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
   {ready&&!feed.length&&<Text style={s.hint}>Noch keine sichtbaren Beiträge.</Text>}
   {more&&button('Ältere Beiträge laden',()=>void run('more'))}
   {busy&&<Text style={s.hint}>Beiträge werden verarbeitet …</Text>}
