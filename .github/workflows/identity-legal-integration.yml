@@ -86,6 +86,57 @@ jobs:
               assert e.code == 403 and "Registration unavailable" in json.dumps(body), (e.code, body)
           print("PASS: real Auth API rejects signup through configured hook")
           PY
+      - name: Exercise real email confirmation and replay protection
+        run: |
+          cd "$RUNNER_TEMP/identity-ci"
+          source "$RUNNER_TEMP/identity-local.env"
+          case "$API_URL" in
+            http://127.0.0.1:*) ;;
+            *) echo "Refusing non-local API"; exit 1 ;;
+          esac
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          # Enable only the disposable fixture database, never hosted staging.
+          docker exec -i supabase_db_identity-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          insert into public.identity_legal_documents(kind,version,body,published_at)
+          values ('terms','ci-confirm','Test only',now()),('privacy','ci-confirm','Test only',now()),('community','ci-confirm','Test only',now());
+          update identity_security.registration_settings set enabled=true;
+          SQL
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          base = os.environ["API_URL"] + "/auth/v1"
+          anon = os.environ["ANON_KEY"]
+          admin = os.environ["SERVICE_ROLE_KEY"]
+          def call(path, payload, key=anon, bearer=None):
+              req = urllib.request.Request(base + path, data=json.dumps(payload).encode() if payload is not None else None, headers={"apikey":key,"Authorization":"Bearer "+(bearer or key),"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      return r.status, json.loads(r.read())
+              except urllib.error.HTTPError as e:
+                  return e.code, {}
+          email = "confirmation-ci@example.com"
+          password = "CI-only-Strong-Password-92!"
+          status, link = call("/admin/generate_link", {"type":"signup","email":email,"password":password}, admin)
+          assert status == 200, "Fixture link generation failed"
+          token = link.get("hashed_token") or link.get("properties", {}).get("hashed_token")
+          assert token, "Missing confirmation token"
+          status, _ = call("/token?grant_type=password", {"email":email,"password":password})
+          assert status == 400, "Unconfirmed login not rejected"
+          status, _ = call("/verify", {"type":"signup","token_hash":"0"*64})
+          assert status in (400,403,422), "Invalid token accepted"
+          status, verified = call("/verify", {"type":"signup","token_hash":token})
+          assert status == 200 and verified.get("access_token"), "Confirmation failed"
+          status, user = call("/user", None, bearer=verified["access_token"])
+          assert status == 200 and user.get("email_confirmed_at"), "Server confirmation missing"
+          status, _ = call("/verify", {"type":"signup","token_hash":token})
+          assert status in (400,403,422), "Confirmation token replay accepted"
+          print("PASS: real email confirmation, unconfirmed login denial, invalid token and replay rejection")
+          PY
+      - name: Restore closed registration in disposable database
+        if: always()
+        run: |
+          if docker inspect supabase_db_identity-ci >/dev/null 2>&1; then
+            docker exec supabase_db_identity-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -c 'update identity_security.registration_settings set enabled=false'
+          fi
       - name: Stop temporary services
         if: always()
         run: |
