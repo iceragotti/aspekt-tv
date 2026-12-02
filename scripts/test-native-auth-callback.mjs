@@ -72,3 +72,6 @@ const failed=createEmailConfirmationHandler(async()=>({error:new Error('expired'
 assert.equal(await failed(hash),'failed');
 assert.equal(await failed(hash),'blocked');
 console.log('PASS: staging email confirmation isolation and replay protection');
+
+assert.equal(parseEmailConfirmation(native+'?type=signup&token_hash='+'b'.repeat(56)),'b'.repeat(56));
+assert.equal(parseEmailConfirmation(native+'?type=signup&token_hash='+'b'.repeat(57)),null);
