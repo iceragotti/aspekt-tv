@@ -45,6 +45,10 @@ jobs:
           s, n = re.subn(r"(?m)^(\[auth.email\]\n)([\s\S]*?)(?=^\[|\Z)", lambda m: m[1]+re.sub(r"(?m)^enable_confirmations\s*=.*$", "enable_confirmations = true", m[2]), s)
           assert n == 1 and "enable_confirmations = true" in s
           configure("auth.hook.before_user_created", 'enabled = true\nuri = "pg-functions://postgres/public/identity_before_user_created"')
+          configure("auth.email.template.confirmation", 'subject = "ASPEKT ID - E-Mail bestaetigen"\ncontent_path = "./supabase/templates/confirmation.html"')
+          template = Path("supabase/templates/confirmation.html")
+          template.parent.mkdir(parents=True, exist_ok=True)
+          template.write_text('<html><body><h1>ASPEKT ID</h1><p>Bitte bestaetige deine E-Mail-Adresse nur, wenn du diese Nachricht erwartet hast.</p><p><a href="http://localhost:8081/auth/confirm-email?type=signup&amp;token_hash={{ .TokenHash }}">E-Mail bestaetigen</a></p><p>Die Bestaetigung ersetzt keine Beta-Freigabe.</p></body></html>')
           p.write_text(s)
           PY
           supabase start
@@ -130,6 +134,69 @@ jobs:
           status, _ = call("/verify", {"type":"signup","token_hash":token})
           assert status in (400,403,422), "Confirmation token replay accepted"
           print("PASS: real email confirmation, unconfirmed login denial, invalid token and replay rejection")
+          PY
+      - name: Verify actual confirmation email delivery through local Mailpit
+        run: |
+          cd "$RUNNER_TEMP/identity-ci"
+          source "$RUNNER_TEMP/identity-local.env"
+          case "$API_URL" in
+            http://127.0.0.1:*) ;;
+            *) echo "Refusing non-local API"; exit 1 ;;
+          esac
+          export API_URL ANON_KEY
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error, re
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit, parse_qs
+          base = os.environ["API_URL"] + "/auth/v1"
+          key = os.environ["ANON_KEY"]
+          mail = "http://127.0.0.1:54324/api/v1"
+          email = "delivery-ci@example.com"
+          password = "CI-only-Strong-Password-92!"
+          def auth(path, payload):
+              req = urllib.request.Request(base+path, data=json.dumps(payload).encode(), headers={"apikey":key,"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r:
+                      return r.status,json.loads(r.read())
+              except urllib.error.HTTPError as e:
+                  return e.code,{}
+          def inbox(path):
+              with urllib.request.urlopen(mail+path,timeout=5) as r:
+                  return json.loads(r.read())
+          status, result = auth("/signup",{"email":email,"password":password})
+          assert status == 200 and not result.get("access_token"), "Signup did not require confirmation"
+          message = None
+          for _ in range(30):
+              for item in inbox("/messages").get("messages",[]) or []:
+                  if any(x.get("Address")==email for x in item.get("To",[])):
+                      message = inbox("/message/"+item["ID"])
+                      break
+              if message: break
+              time.sleep(1)
+          assert message, "Confirmation email not delivered to local inbox"
+          assert message.get("Subject") == "ASPEKT ID - E-Mail bestaetigen", "Unexpected template subject"
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.urls=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=="a": self.urls.extend(v for k,v in attrs if k=="href")
+          links=Links()
+          links.feed(message.get("HTML",""))
+          assert len(links.urls)==1, "Unexpected confirmation links"
+          u=urlsplit(links.urls[0])
+          assert (u.scheme,u.netloc,u.path,u.fragment)==("http","localhost:8081","/auth/confirm-email",""), "Unexpected callback destination"
+          q=parse_qs(u.query)
+          assert set(q)=={"type","token_hash"} and q["type"]==["signup"] and len(q["token_hash"])==1, "Unexpected callback parameters"
+          token=q["token_hash"][0]
+          assert re.fullmatch("[a-fA-F0-9]{64}",token), "Unexpected token format"
+          status,_=auth("/token?grant_type=password",{"email":email,"password":password})
+          assert status==400, "Unconfirmed login accepted"
+          status,session=auth("/verify",{"type":"signup","token_hash":token})
+          assert status==200 and session.get("access_token"), "Delivered link could not be redeemed"
+          status,_=auth("/verify",{"type":"signup","token_hash":token})
+          assert status in (400,403,422), "Delivered link replay accepted"
+          print("PASS: real signup email delivered, custom template validated, token redeemed once")
           PY
       - name: Restore closed registration in disposable database
         if: always()
