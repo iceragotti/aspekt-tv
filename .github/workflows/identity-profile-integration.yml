@@ -1,0 +1,65 @@
+name: Isolated Identity Profile integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/social-core-1]
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/identity_profiles.sql'
+      - 'scripts/test-identity-profiles-integration.mjs'
+      - '.github/workflows/identity-profile-integration.yml'
+permissions:
+  contents: read
+jobs:
+  profiles:
+    if: github.ref == 'refs/heads/feature/social-core-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ^2
+      - name: Start disposable Supabase
+        run: |
+          mkdir -p "$RUNNER_TEMP/identity-profile-ci"
+          cd "$RUNNER_TEMP/identity-profile-ci"
+          supabase init
+          mkdir -p supabase/migrations
+          for name in 20261128023000_trust_justice.sql 20261128060000_video_drafts.sql 20261128062000_video_engine.sql 20261128063000_video_review.sql 20261128065000_video_register_upload.sql 20261128070000_video_processing_publication.sql 20261128072000_video_platform.sql 20261128073000_video_platform_publish_gate.sql 20261128074000_video_creator_unpublish.sql 20261128080000_video_beta_catalog.sql 20261128190000_beta_onboarding_gate.sql 20261202090000_identity_profiles.sql
+          do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$name" supabase/migrations/
+          done
+          supabase start
+      - name: SQL profile and storage policies
+        run: |
+          docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_profiles.sql
+      - name: Real local Storage API tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=64x64 -frames:v 1 -threads 1 "$RUNNER_TEMP/avatar.jpg"
+          cd "$RUNNER_TEMP/identity-profile-ci"
+          supabase status -o env > "$RUNNER_TEMP/profile-local.env"
+          source "$RUNNER_TEMP/profile-local.env"
+          case "$API_URL" in
+            http://127.0.0.1:54321) ;;
+            *) exit 1 ;;
+          esac
+          export SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export AVATAR_FIXTURE="$RUNNER_TEMP/avatar.jpg"
+          cd "$GITHUB_WORKSPACE"
+          node scripts/test-identity-profiles-integration.mjs
+      - name: Stop disposable project
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/identity-profile-ci/supabase" ]; then
+            cd "$RUNNER_TEMP/identity-profile-ci"
+            supabase stop --no-backup
+          fi
