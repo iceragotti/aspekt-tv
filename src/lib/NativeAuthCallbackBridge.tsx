@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {Linking,Platform,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {supabase} from './supabase';
 import {privateVideoEnabled} from './privateVideo';
+import {parseEmailConfirmation,createEmailConfirmationHandler} from './identityEmailCallback';
 import {createNativeAuthCallbackHandler} from './nativeAuthCallback';
 import {
   createBetaInviteVerifier,isValidBetaPassword,parseBetaInviteLink,
@@ -14,6 +15,9 @@ import {
  * A real device + server review is necessary before enabling hosted staging.
  */
 export default function NativeAuthCallbackBridge(){
+  const [emailToken,setEmailToken]=useState<string|null>(null);
+  const [emailBusy,setEmailBusy]=useState(false);
+  const emailHandler=useMemo(()=>createEmailConfirmationHandler(async token=>supabase.auth.verifyOtp({token_hash:token,type:'signup'}),()=>privateVideoEnabled),[]);
   const [message,setMessage]=useState('');
   const [pendingInvite,setPendingInvite]=useState<BetaInviteLink|null>(null);
   const [inviteBusy,setInviteBusy]=useState(false);
@@ -46,10 +50,17 @@ export default function NativeAuthCallbackBridge(){
   ),[]);
 
   useEffect(()=>{
-    if(Platform.OS==='web')return;
+    if(Platform.OS==='web'){
+      if(typeof window==='undefined'||!privateVideoEnabled)return;
+      const token=parseEmailConfirmation(window.location.href,window.location.origin);
+      if(token){window.history.replaceState(null,'','/');setEmailToken(token);}
+      return;
+    }
     let mounted=true;
     const dispatch=(url:string|null|undefined)=>{
       if(!mounted || !url)return;
+      const confirmation=parseEmailConfirmation(url);
+      if(confirmation){if(privateVideoEnabled)setEmailToken(confirmation);return;}
       const invite=parseBetaInviteLink(url);
       if(invite){
         if(!allowed()){setMessage('Beta-Einladung derzeit gesperrt.');return;}
@@ -86,9 +97,18 @@ export default function NativeAuthCallbackBridge(){
       setPassword('');setConfirmPassword('');setInviteBusy(false);
     }
   }
-  if(!message&&!pendingInvite&&!needsPassword)return null;
+  async function confirmEmail(){
+    if(!emailToken||emailBusy||!privateVideoEnabled||inviteBusy||needsPassword||pendingInvite)return;
+    setEmailBusy(true);
+    const result=await emailHandler(emailToken);
+    setEmailToken(null);setEmailBusy(false);
+    setMessage(result==='confirmed'?'E-Mail bestätigt. Bestehende Zugangsregeln gelten weiterhin.':'Bestätigung nicht möglich. Bitte neuen Link anfordern.');
+  }
+  if(!message&&!pendingInvite&&!needsPassword&&!emailToken)return null;
   return <View style={{padding:12,gap:8,backgroundColor:'#27272a'}}>
     <Text accessibilityLiveRegion="polite" style={{color:'#ffffff'}}>{message}</Text>
+    {emailToken && <TouchableOpacity accessibilityRole="button" disabled={emailBusy||inviteBusy||needsPassword||!!pendingInvite} onPress={()=>void confirmEmail()} style={{minHeight:44,padding:12,backgroundColor:'#881337'}}><Text style={{color:'#ffffff'}}>E-Mail bestätigen (nur wenn du diesen Link erwartet hast)</Text></TouchableOpacity>}
+    {emailToken && <TouchableOpacity accessibilityRole="button" disabled={emailBusy} onPress={()=>setEmailToken(null)} style={{minHeight:44,padding:12}}><Text style={{color:'#ffffff'}}>Bestätigung abbrechen</Text></TouchableOpacity>}
     {pendingInvite && <TouchableOpacity accessibilityRole="button" disabled={inviteBusy}
       onPress={()=>void acceptInvite()}
       style={{minHeight:44,justifyContent:'center',padding:10,backgroundColor:'#881337',borderRadius:8}}>
