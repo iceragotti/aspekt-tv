@@ -11,6 +11,7 @@ type FeedPost={id:string;owner_id:string;username:string;display_name:string;bod
 type CommentRow={id:string;parent_id:string|null;username:string|null;display_name:string|null;body:string;created_at:string;owned_by_me:boolean;edited_at:string|null;is_deleted:boolean};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [badges,setBadges]=useState<Record<string,string>>({});
  const [commentCounts,setCommentCounts]=useState<Record<string,number>>({});
  const [discussion,setDiscussion]=useState<string|null>(null);
  const [comments,setComments]=useState<CommentRow[]>([]);
@@ -62,6 +63,13 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    if(active.current)setFeedImage({id,uri});
   }catch{if(active.current)setNotice('Kein freigegebenes Bild verfügbar.');}
   finally{lock.current=false;if(active.current)setBusy(false);}
+ }
+ async function readBadges(posts:FeedPost[]){
+  const entries=await Promise.all([...new Set(posts.map(p=>p.owner_id))].map(async id=>{
+   const r=await supabase.rpc('identity_verified_badge',{p_owner:id});
+   return [id,!r.error&&(r.data==='person'||r.data==='organization')?r.data:null] as const;
+  }));
+  if(active.current)setBadges(old=>{const next={...old};for(const [id,v] of entries){if(v)next[id]=v;else delete next[id];}return next;});
  }
  async function readCommentCounts(posts:FeedPost[]){
   const entries=await Promise.all(posts.map(async p=>{
@@ -119,6 +127,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
  async function refresh(){
+  setBadges({});
   setCommentCounts({});
   setDiscussion(null);setComments([]);setCommentText('');setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentMore(false);
   setLikes({});
@@ -127,7 +136,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   const [m,f]=await Promise.all([supabase.rpc('identity_post_mine'),supabase.rpc('identity_post_feed',{p_limit:30})]);
   if(m.error||f.error)throw Error('load');
   if(active.current){setMine(m.data??[]);setFeed(f.data??[]);setMore((f.data??[]).length===30);setReady(true);}
-  await Promise.all([readLikes(f.data??[]),readCommentCounts(f.data??[])]);
+  await Promise.all([readLikes(f.data??[]),readCommentCounts(f.data??[]),readBadges(f.data??[])]);
  }
  function reset(){setPreview(null);setImageSaved(false);setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
  async function uploadImage(){
@@ -179,7 +188,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
     const r=await supabase.rpc('identity_post_feed',{p_before:last.published_at,p_before_id:last.id,p_limit:30});
     if(r.error)throw r.error;
     if(active.current){const next:FeedPost[]=r.data??[];setFeed(old=>[...old,...next.filter(p=>!old.some(x=>x.id===p.id))]);setMore(next.length===30);}
-    await Promise.all([readLikes(r.data??[]),readCommentCounts(r.data??[])]);
+    await Promise.all([readLikes(r.data??[]),readCommentCounts(r.data??[]),readBadges(r.data??[])]);
     return;
    }
    await refresh();
@@ -210,7 +219,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:button('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <Text style={s.title}>Neueste Beiträge</Text>
-  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{button(discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?' ('+commentCounts[p.id]+')':''),()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');},!ready)}
+  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}{badges[p.owner_id]&&<Text accessibilityLabel={badges[p.owner_id]==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:badges[p.owner_id]==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{button(discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?' ('+commentCounts[p.id]+')':''),()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');},!ready)}
   {discussion===p.id&&<View style={s.group}>
    {comments.map(c=><View key={c.id} style={[s.item,c.parent_id?{marginLeft:16}:{}]}>
     <Text style={s.hint}>{c.is_deleted?'Kommentar gelöscht':c.display_name+' · @'+c.username+' · '+new Date(c.created_at).toLocaleString('de-AT')+(c.edited_at?' · Bearbeitet':'')}</Text>
