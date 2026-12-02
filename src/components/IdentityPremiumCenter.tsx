@@ -1,7 +1,9 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
 import {View,Text,Pressable,StyleSheet} from 'react-native';
 import {supabase} from '../lib/supabase';
 import {privateVideoEnabled} from '../lib/privateVideo';
+type RequestRow={id:string;kind:'person'|'organization';state:string;created_at:string};
+const states:Record<string,string>={pending:'Eingereicht',reviewing:'In Prüfung',approved:'Genehmigt',declined:'Abgelehnt',withdrawn:'Zurückgezogen'};
 const plans=[
  {code:'free',name:'ASPEKT Free',month:'0,00',year:'0,00',color:'#a1a1aa'},
  {code:'verified',name:'ASPEKT Verified',month:'4,99',year:'49,99',color:'#3897ff'},
@@ -9,13 +11,37 @@ const plans=[
  {code:'business',name:'ASPEKT Business',month:'24,99',year:'249,99',color:'#eab308'}
 ];
 export default function IdentityPremiumCenter({ownerId}:{ownerId:string}){
+ const [requests,setRequests]=useState<RequestRow[]|null>(null);
+ const [requestBusy,setRequestBusy]=useState(false);
+ const [requestNotice,setRequestNotice]=useState('');
+ const [kind,setKind]=useState<'person'|'organization'>('person');
+ const [confirm,setConfirm]=useState<string|null>(null);
+ const active=useRef(false),lock=useRef(false);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ async function authorize(){
+  if(!privateVideoEnabled)throw Error('disabled');
+  const user=await supabase.auth.getUser();
+  const gate=await supabase.rpc('beta_is_onboarded');
+  if(user.error||user.data.user?.id!==ownerId||gate.error||gate.data!==true||!active.current)throw Error('access');
+ }
+ async function requestAction(action:'apply'|'withdraw',id?:string){
+  if(lock.current||!requests)return;
+  lock.current=true;setRequestBusy(true);setRequestNotice('');
+  try{
+   await authorize();
+   const result=action==='apply'?await supabase.rpc('identity_verification_apply',{p_kind:kind}):await supabase.rpc('identity_verification_withdraw',{p_id:id});
+   if(result.error)throw result.error;
+   if(active.current){setConfirm(null);setRequestNotice('Antragsstatus wird aktualisiert.');}
+  }catch{if(active.current)setRequestNotice('Vorgang nicht bestätigt. Bitte Status prüfen.');}
+  finally{lock.current=false;if(active.current){setRequestBusy(false);setRevision(n=>n+1);}}
+ }
  const [annual,setAnnual]=useState(false);
  const [revision,setRevision]=useState(0);
  const [status,setStatus]=useState<string|null>(null);
  const [loading,setLoading]=useState(true);
  useEffect(()=>{
   let active=true;
-  setStatus(null);setLoading(true);
+  setStatus(null);setRequests(null);setLoading(true);
   void (async()=>{
    try{
     if(!privateVideoEnabled)return;
@@ -23,8 +49,9 @@ export default function IdentityPremiumCenter({ownerId}:{ownerId:string}){
     if(user.error||user.data.user?.id!==ownerId)return;
     const gate=await supabase.rpc('beta_is_onboarded');
     if(gate.error||gate.data!==true)return;
-    const result=await supabase.rpc('identity_subscription_status');
+    const [result,applications]=await Promise.all([supabase.rpc('identity_subscription_status'),supabase.rpc('identity_verification_requests')]);
     const check=await supabase.auth.getUser();
+    if(active&&!applications.error&&!check.error&&check.data.user?.id===ownerId&&Array.isArray(applications.data))setRequests(applications.data as RequestRow[]);
     if(active&&!result.error&&!check.error&&check.data.user?.id===ownerId&&plans.some(p=>p.code===result.data))setStatus(result.data);
    }catch{}finally{if(active)setLoading(false);}
   })();
@@ -43,6 +70,20 @@ export default function IdentityPremiumCenter({ownerId}:{ownerId:string}){
    {status===p.code&&<Text style={s.text}>Aktueller Tarif</Text>}
    {p.code!=='free'&&<Text style={s.hint}>Noch nicht buchbar</Text>}
   </View>)}
+  <Text accessibilityRole="header" style={s.title}>Meine Verifizierung</Text>
+  <Text style={s.hint}>Beta-Antragsverfahren. Noch keine Nachweisprüfung oder automatische Freigabe.</Text>
+  {requests===null?<Text style={s.text}>Antragsstatus derzeit nicht verfügbar.</Text>:<>
+   {requests.map(r=><View key={r.id} style={s.card}>
+    <Text style={s.text}>{r.kind==='person'?'Persönliche Identität':'Organisation'} · {states[r.state]??'Unbekannt'}</Text>
+    <Text style={s.hint}>{new Date(r.created_at).toLocaleDateString('de-AT')}</Text>
+    {['pending','reviewing'].includes(r.state)&&<Pressable accessibilityRole="button" disabled={requestBusy||loading} onPress={()=>confirm===r.id?void requestAction('withdraw',r.id):setConfirm(r.id)} style={s.button}><Text style={s.text}>{confirm===r.id?'Zurückziehen bestätigen':'Antrag zurückziehen'}</Text></Pressable>}
+   </View>)}
+   {!requests.some(r=>['pending','reviewing'].includes(r.state))&&<>
+    <View style={s.row}>{(['person','organization'] as const).map(k=><Pressable key={k} accessibilityRole="radio" accessibilityState={{checked:kind===k}} disabled={requestBusy||loading} onPress={()=>setKind(k)} style={[s.button,kind===k&&s.selected]}><Text style={s.text}>{k==='person'?'Persönlich':'Organisation'}</Text></Pressable>)}</View>
+    <Pressable accessibilityRole="button" disabled={requestBusy||loading} onPress={()=>void requestAction('apply')} style={s.button}><Text style={s.text}>Verifizierung beantragen</Text></Pressable>
+   </>}
+  </>}
+  {!!requestNotice&&<Text accessibilityLiveRegion="polite" style={s.hint}>{requestNotice}</Text>}
   <Text style={s.hint}>Ein Abonnement allein bestätigt keine Identität. Datenschutz, Jugendschutz und faire Moderation bleiben kostenlos.</Text>
  </View>;
 }
