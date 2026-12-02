@@ -2,6 +2,8 @@ import React,{useEffect,useState} from 'react';
 import {Modal,View,Text,TextInput,Pressable,ScrollView,StyleSheet} from 'react-native';
 import {supabase,isSupabaseConfigured} from '../lib/supabase';
 
+type LegalDocument={id:string;kind:string;version:string;body:string;published_at:string};
+const legalLabels:Record<string,string>={terms:'AGB',privacy:'Datenschutz',community:'Community-Regeln',imprint:'Impressum'};
 export default function IdentityCenter(){
  const [open,setOpen]=useState(false);
  const [mode,setMode]=useState<'login'|'register'|'legal'>('login');
@@ -10,6 +12,24 @@ export default function IdentityCenter(){
  const [account,setAccount]=useState(false);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
+ const [documents,setDocuments]=useState<LegalDocument[]>([]);
+ const [legalStatus,setLegalStatus]=useState<'loading'|'ready'|'error'>('loading');
+ useEffect(()=>{
+  if(!open||mode!=='legal')return;
+  let active=true;
+  setDocuments([]);setLegalStatus('loading');
+  if(!isSupabaseConfigured){setLegalStatus('error');return;}
+  void (async()=>{
+   try{
+    const {data,error}=await supabase.from('identity_legal_documents').select('id,kind,version,body,published_at').order('published_at',{ascending:false}).order('id',{ascending:false});
+    if(error)throw error;
+    const latest=new Map<string,LegalDocument>();
+    for(const doc of (data??[]) as LegalDocument[]){if(!latest.has(doc.kind))latest.set(doc.kind,doc);}
+    if(active){setDocuments([...latest.values()]);setLegalStatus('ready');}
+   }catch{if(active)setLegalStatus('error');}
+  })();
+  return ()=>{active=false;};
+ },[open,mode]);
  useEffect(()=>{
   if(!isSupabaseConfigured)return;
   let active=true;
@@ -61,7 +81,14 @@ export default function IdentityCenter(){
      </>}
      {mode==='legal'&&<>
       <Text style={s.title}>Legal & Privacy</Text>
-      <Text style={s.text}>Entwicklungsstand: Die endgültigen Rechtstexte sind noch nicht veröffentlicht. Hier werden AGB, Datenschutzinformationen, Impressum und Community-Regeln zugänglich gemacht.</Text>
+      {legalStatus==='loading'&&<Text accessibilityLiveRegion="polite" style={s.text}>Rechtstexte werden geladen …</Text>}
+      {legalStatus==='error'&&<Text accessibilityLiveRegion="polite" style={s.text}>Rechtstexte derzeit nicht abrufbar. Die Registrierung bleibt gesperrt.</Text>}
+      {legalStatus==='ready'&&documents.length===0&&<Text style={s.text}>Noch keine freigegebenen Rechtstexte verfügbar.</Text>}
+      {documents.map(doc=><View key={doc.id} style={s.legalDocument}>
+       <Text accessibilityRole="header" style={s.title}>{legalLabels[doc.kind]??doc.kind}</Text>
+       <Text style={s.text}>Version {doc.version}</Text>
+       <Text selectable style={s.text}>{doc.body}</Text>
+      </View>)}
       <Text style={s.text}>Es werden hier noch keine Zustimmungen erhoben.</Text>
       {action('Zurück',()=>setMode('login'))}
      </>}
@@ -72,4 +99,4 @@ export default function IdentityCenter(){
   </Modal>
  </>;
 }
-const s=StyleSheet.create({screen:{flexGrow:1,backgroundColor:'#09090e',padding:24,justifyContent:'center',alignItems:'center'},panel:{width:'100%',maxWidth:460,gap:16},header:{padding:10,borderRadius:18,borderWidth:1,borderColor:'#be123c'},accent:{color:'#ff6688',fontWeight:'700'},brand:{color:'#ff315e',fontSize:28,fontWeight:'800',letterSpacing:2},title:{color:'#fff',fontSize:22,fontWeight:'700'},text:{color:'#f4f4f5',fontSize:15},input:{backgroundColor:'#1c1c25',borderColor:'#52525b',borderWidth:1,borderRadius:14,padding:14,color:'#fff',minHeight:48},button:{backgroundColor:'#881337',padding:14,borderRadius:14,minHeight:44},disabled:{opacity:0.4}});
+const s=StyleSheet.create({screen:{flexGrow:1,backgroundColor:'#09090e',padding:24,justifyContent:'center',alignItems:'center'},panel:{width:'100%',maxWidth:460,gap:16},header:{padding:10,borderRadius:18,borderWidth:1,borderColor:'#be123c'},accent:{color:'#ff6688',fontWeight:'700'},brand:{color:'#ff315e',fontSize:28,fontWeight:'800',letterSpacing:2},title:{color:'#fff',fontSize:22,fontWeight:'700'},text:{color:'#f4f4f5',fontSize:15},input:{backgroundColor:'#1c1c25',borderColor:'#52525b',borderWidth:1,borderRadius:14,padding:14,color:'#fff',minHeight:48},button:{backgroundColor:'#881337',padding:14,borderRadius:14,minHeight:44},legalDocument:{gap:10,padding:16,borderWidth:1,borderColor:'#52525b',borderRadius:14},disabled:{opacity:0.4}});
