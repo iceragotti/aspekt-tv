@@ -1,5 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {View,Text,TextInput,Pressable,StyleSheet} from 'react-native';
+import {View,Text,TextInput,Pressable,StyleSheet,Platform,Image} from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import {File} from 'expo-file-system';
 import {supabase} from '../lib/supabase';
 import {privateVideoEnabled} from '../lib/privateVideo';
 
@@ -8,6 +10,8 @@ type Post={id:string;body:string;visibility:Visibility;state:'draft'|'published'
 type FeedPost={id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [preview,setPreview]=useState<string|null>(null);
+ const [imageSaved,setImageSaved]=useState(false);
  const [body,setBody]=useState('');
  const [visibility,setVisibility]=useState<Visibility>('private');
  const [editing,setEditing]=useState<string|null>(null);
@@ -32,7 +36,34 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   if(m.error||f.error)throw Error('load');
   if(active.current){setMine(m.data??[]);setFeed(f.data??[]);setMore((f.data??[]).length===30);setReady(true);}
  }
- function reset(){setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
+ function reset(){setPreview(null);setImageSaved(false);setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
+ async function uploadImage(){
+  if(lock.current||!ready||imageSaved)return;
+  lock.current=true;setBusy(true);setNotice('');
+  let draftId=editing;
+  try{
+   const picked=await DocumentPicker.getDocumentAsync({type:'image/jpeg',multiple:false,copyToCacheDirectory:true});
+   if(picked.canceled||!active.current)return;
+   const asset=picked.assets[0];
+   if(!asset||!asset.size||asset.size>5242880)throw Error('size');
+   const bytes=Platform.OS==='web'?await asset.file?.arrayBuffer():await new File(asset.uri).arrayBuffer();
+   if(!bytes||bytes.byteLength<4||bytes.byteLength>5242880)throw Error('size');
+   const b=new Uint8Array(bytes);
+   if(b[0]!==255||b[1]!==216||b[2]!==255||b[b.length-2]!==255||b[b.length-1]!==217)throw Error('format');
+   await authorize();
+   if(draftId&&mine.find(p=>p.id===draftId)?.state!=='draft')throw Error('draft required');
+   const saved=await supabase.rpc('identity_post_save',{p_id:draftId,p_body:body,p_visibility:visibility,p_publish:false});
+   if(saved.error||typeof saved.data!=='string')throw Error('draft');
+   draftId=saved.data;
+   if(active.current){setEditing(draftId);setPreview(asset.uri);}
+   await authorize();
+   const uploaded=await supabase.storage.from('aspekt-post-images').upload(ownerId+'/'+draftId+'/image.jpg',bytes,{contentType:'image/jpeg',upsert:false,cacheControl:'0'});
+   if(uploaded.error)throw uploaded.error;
+   if(active.current){setImageSaved(true);setNotice('Bild privat gespeichert. Serverseitige Prüfung steht aus.');}
+   await refresh();
+  }catch{if(active.current)setNotice('Bild nicht vollständig gespeichert. JPEG bis 5 MB und einen neuen oder bestehenden Entwurf verwenden. Bereits gespeicherte Entwürfe bleiben erhalten.');}
+  finally{lock.current=false;if(active.current)setBusy(false);}
+ }
  async function run(action:'refresh'|'draft'|'publish'|'delete'|'more',id?:string){
   if(lock.current)return;
   lock.current=true;setBusy(true);setNotice('');
@@ -71,6 +102,9 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   <Text style={s.hint}>{body.length} / 5000 Zeichen</Text>
   <Text style={s.text}>Sichtbarkeit</Text>
   {options.map(o=><Pressable key={o.value} accessibilityRole="radio" accessibilityState={{checked:visibility===o.value,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>setVisibility(o.value)} style={[s.choice,visibility===o.value&&s.selected]}><Text style={s.text}>{visibility===o.value?'● ':'○ '}{o.label}</Text></Pressable>)}
+  {preview&&<Image accessibilityLabel="Lokale Bildvorschau" source={{uri:preview}} resizeMode="contain" style={{width:'100%',height:220}}/>}
+  {button('JPEG auswählen und privat hochladen',()=>void uploadImage(),!ready||imageSaved||Boolean(editing&&mine.find(p=>p.id===editing)?.state==='published'))}
+  <Text style={s.hint}>JPEG bis 5 MB · ein Bild pro Entwurf · keine öffentliche Bildfreigabe vor Serverprüfung.</Text>
   {button('Veröffentlichen',()=>void run('publish'),!ready||!body.trim())}
   {button('Als Entwurf speichern',()=>void run('draft'),!ready)}
   {editing&&button('Bearbeitung abbrechen',reset)}
@@ -78,7 +112,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   {mine.map(p=><View key={p.id} style={s.item}>
    <Text style={s.hint}>{p.state==='draft'?'Entwurf':'Veröffentlicht'} · {options.find(o=>o.value===p.visibility)?.label}</Text>
    <Text style={s.text}>{p.body||'(Leerer Entwurf)'}</Text>
-   {button('Bearbeiten',()=>{setEditing(p.id);setBody(p.body);setVisibility(p.visibility);setDeleting(null);})}
+   {button('Bearbeiten',()=>{setPreview(null);setImageSaved(false);setEditing(p.id);setBody(p.body);setVisibility(p.visibility);setDeleting(null);})}
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:button('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <Text style={s.title}>Neueste Beiträge</Text>
