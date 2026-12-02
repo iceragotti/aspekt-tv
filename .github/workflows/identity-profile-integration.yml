@@ -8,6 +8,7 @@ on:
       - 'supabase/tests/identity_profiles.sql'
       - 'supabase/tests/identity_social_graph.sql'
       - 'supabase/tests/identity_age_protection.sql'
+      - 'supabase/tests/identity_subscription.sql'
       - 'scripts/test-identity-profiles-integration.mjs'
       - 'scripts/test-identity-publishing-integration.mjs'
       - 'scripts/image-worker.mjs'
@@ -51,6 +52,9 @@ jobs:
       - name: SQL age protection default deny
         run: |
           docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_age_protection.sql
+      - name: SQL subscription entitlement isolation
+        run: |
+          docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_subscription.sql
       - name: Real local Storage API tests
         run: |
           sudo apt-get update -qq
