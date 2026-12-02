@@ -8,8 +8,16 @@ import {privateVideoEnabled} from '../lib/privateVideo';
 type Visibility='private'|'followers'|'beta';
 type Post={id:string;body:string;visibility:Visibility;state:'draft'|'published';published_at:string|null};
 type FeedPost={id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string};
+type CommentRow={id:string;parent_id:string|null;username:string|null;display_name:string|null;body:string;created_at:string;owned_by_me:boolean;edited_at:string|null;is_deleted:boolean};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [discussion,setDiscussion]=useState<string|null>(null);
+ const [comments,setComments]=useState<CommentRow[]>([]);
+ const [commentText,setCommentText]=useState('');
+ const [replyTo,setReplyTo]=useState<string|null>(null);
+ const [editComment,setEditComment]=useState<string|null>(null);
+ const [deleteComment,setDeleteComment]=useState<string|null>(null);
+ const [commentMore,setCommentMore]=useState(false);
  const [likes,setLikes]=useState<Record<string,{like_count:number;liked_by_me:boolean}>>({});
  const [feedImage,setFeedImage]=useState<{id:string;uri:string}|null>(null);
  const [preview,setPreview]=useState<string|null>(null);
@@ -74,7 +82,34 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   }catch{if(active.current){setLikes(old=>{const next={...old};delete next[id];return next;});setNotice('Like-Status nicht verfügbar. Bitte Beiträge aktualisieren.');}}
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
+ async function discussionAction(id:string,action:'open'|'send'|'delete'|'more',target?:string){
+  if(lock.current||!ready)return;
+  lock.current=true;setBusy(true);setNotice('');
+  let saved=false;
+  try{
+   await authorize();
+   if(action==='open'){setDiscussion(id);setComments([]);setCommentText('');setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentMore(false);}
+   if(action==='send'){
+    if(!commentText.trim())return;
+    const r=editComment?await supabase.rpc('identity_comment_edit',{p_comment:editComment,p_body:commentText}):await supabase.rpc('identity_comment_create',{p_post:id,p_parent:replyTo,p_body:commentText});
+    if(r.error)throw r.error;
+    saved=true;setCommentText('');setReplyTo(null);setEditComment(null);
+   }
+   if(action==='delete'){
+    const r=await supabase.rpc('identity_comment_delete',{p_comment:target});
+    if(r.error)throw r.error;
+    saved=true;setDeleteComment(null);setEditComment(null);setReplyTo(null);setCommentText('');
+   }
+   const last=action==='more'?comments[comments.length-1]:null;
+   const r=await supabase.rpc('identity_comment_list',{p_post:id,p_after:last?.created_at??null,p_after_id:last?.id??null,p_limit:30});
+   if(r.error)throw r.error;
+   await authorize();
+   if(active.current){const rows:CommentRow[]=r.data??[];setComments(old=>last?[...old,...rows.filter(c=>!old.some(x=>x.id===c.id))]:rows);setCommentMore(rows.length===30);}
+  }catch{if(active.current){setDiscussion(null);setComments([]);setNotice(saved?'Kommentar gespeichert. Bitte Diskussion erneut öffnen.':'Diskussion derzeit nicht verfügbar.');}}
+  finally{lock.current=false;if(active.current)setBusy(false);}
+ }
  async function refresh(){
+  setDiscussion(null);setComments([]);setCommentText('');setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentMore(false);
   setLikes({});
   setFeedImage(null);
   await authorize();
@@ -164,7 +199,22 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:button('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <Text style={s.title}>Neueste Beiträge</Text>
-  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:button('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
+  {feed.map(p=><View key={p.id} style={s.item}><Text style={s.text}>{p.display_name} · @{p.username}</Text><Text style={s.hint}>{new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.text}>{p.body}</Text>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}{button(discussion===p.id?'Diskussion schließen':'Kommentare öffnen',()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');},!ready)}
+  {discussion===p.id&&<View style={s.group}>
+   {comments.map(c=><View key={c.id} style={[s.item,c.parent_id?{marginLeft:16}:{}]}>
+    <Text style={s.hint}>{c.is_deleted?'Kommentar gelöscht':c.display_name+' · @'+c.username+' · '+new Date(c.created_at).toLocaleString('de-AT')+(c.edited_at?' · Bearbeitet':'')}</Text>
+    {!c.is_deleted&&<Text style={s.text}>{c.body}</Text>}
+    {!c.is_deleted&&!c.parent_id&&button('Antworten',()=>{setReplyTo(c.id);setEditComment(null);setCommentText('');})}
+    {c.owned_by_me&&button('Kommentar bearbeiten',()=>{setEditComment(c.id);setReplyTo(null);setCommentText(c.body);})}
+    {c.owned_by_me&&(deleteComment===c.id?button('Löschung bestätigen',()=>void discussionAction(p.id,'delete',c.id)):button('Kommentar löschen',()=>setDeleteComment(c.id)))}
+   </View>)}
+   {!comments.length&&!busy&&<Text style={s.hint}>Noch keine sichtbaren Kommentare.</Text>}
+   {commentMore&&button('Weitere Kommentare laden',()=>void discussionAction(p.id,'more'))}
+   <Text style={s.hint}>{editComment?'Kommentar bearbeiten':replyTo?'Antwort schreiben':'Kommentar schreiben'}</Text>
+   <TextInput accessibilityLabel="Kommentartext" style={s.input} multiline maxLength={2000} editable={!busy} value={commentText} onChangeText={setCommentText}/>
+   {button(editComment?'Änderung speichern':'Absenden',()=>void discussionAction(p.id,'send'),!commentText.trim())}
+   {(replyTo||editComment||deleteComment)&&button('Abbrechen',()=>{setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentText('');})}
+  </View>}{feedImage?.id===p.id?<><Image accessibilityLabel="Validiertes Beitragsbild" source={{uri:feedImage.uri}} resizeMode="contain" style={{width:'100%',height:260}}/>{button('Bild ausblenden',()=>setFeedImage(null))}</>:button('Bild anzeigen, falls vorhanden',()=>void loadFeedImage(p.id),!ready)}</View>)}
   {ready&&!feed.length&&<Text style={s.hint}>Noch keine sichtbaren Beiträge.</Text>}
   {more&&button('Ältere Beiträge laden',()=>void run('more'))}
   {busy&&<Text style={s.hint}>Beiträge werden verarbeitet …</Text>}
