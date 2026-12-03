@@ -215,7 +215,10 @@ try {
   await expect(text(a, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
   await expect(text(b, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
   await b.getByLabel('Chatnachricht').fill(liveMessage);
+  const sent = b.waitForResponse(r => r.url() === url + '/rest/v1/rpc/aspekt_live_chat_send');
   await button(b, 'Nachricht senden').click();
+  const sendResponse = await sent;
+  assert.ok(sendResponse.ok(), 'Chat send failed: ' + await sendResponse.text());
   await expect(text(a, liveMessage)).toBeVisible();
   await expect(text(b, liveMessage)).toBeVisible();
   await expect(button(b, 'Nachricht entfernen')).toHaveCount(0);

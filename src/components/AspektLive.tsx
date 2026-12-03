@@ -34,9 +34,8 @@ export default function AspektLive({ ownerId }: { ownerId: string | null }) {
       setAllowed(!result.error);
       setMessages(result.error ? [] : [...result.data].reverse());
     }
-    const channel = supabase.channel('aspekt-live-chat')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'aspekt_live_messages' }, () => void refresh())
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'aspekt_live_messages' }, () => void refresh())
+    const channel = supabase.channel('aspekt-live-chat', { config: { private: true } })
+      .on('broadcast', { event: 'changed' }, () => void refresh())
       .subscribe(status => {
         if (!active) return;
         setConnected(status === 'SUBSCRIBED');
