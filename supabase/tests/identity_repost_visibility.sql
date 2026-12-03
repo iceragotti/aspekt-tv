@@ -25,7 +25,7 @@ set local role authenticated;
 do $test$ begin
  if (select repost_count from public.identity_repost_summary('71000000-0000-4000-8000-000000000003')) is distinct from 0::bigint then raise exception 'Revoked repost counted'; end if;
  if exists(select 1 from public.identity_repost_feed() where post_id='71000000-0000-4000-8000-000000000003') then raise exception 'Revoked repost exposed'; end if;
- if has_function_privilege(current_user,'identity_publishing.repost_original_visible(uuid,uuid)','EXECUTE') then raise exception 'Private helper exposed'; end if;
+ if has_schema_privilege(current_user,'identity_publishing','USAGE') then raise exception 'Private helper exposed'; end if;
 end $test$;
 reset role;
 set local role anon;
