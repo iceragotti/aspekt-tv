@@ -1,6 +1,11 @@
 import React from 'react';
+import LiveKitViewer from './LiveKitViewer.web';
 
 export default function LiveStreamPlayer() {
+  if (process.env.EXPO_PUBLIC_ASPEKT_LOCAL_LIVEKIT === 'true'
+    && typeof window !== 'undefined' && window.location.origin === 'http://127.0.0.1:4173') {
+    return <LiveKitViewer />;
+  }
   const configured = process.env.EXPO_PUBLIC_ASPEKT_LIVE_EMBED_URL;
   let embed: URL | undefined;
   try {

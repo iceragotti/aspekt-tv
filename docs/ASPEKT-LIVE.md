@@ -55,3 +55,27 @@ verwendet synthetische Kamera und Mikrofon. Im angeschlossenen ASPEKT-Test
 folgen OBS-Ingress, die Bedienung der Mikrofon-Einladungen über ASPEKT ID
 und ein gemeinsamer Durchlauf mit dem Zuschauerchat. Der Chat hat bereits
 einen separaten Browsertest.
+
+## Direkter LiveKit-Zuschauerplayer im lokalen Test
+
+Der Web-Build aktiviert den LiveKit-Player mit
+`EXPO_PUBLIC_ASPEKT_LOCAL_LIVEKIT=true` am Browser-Origin
+`http://127.0.0.1:4173`. Der bestehende Einbettungsplayer bleibt der
+Standard für andere Builds. Die Supabase Edge Function
+`aspekt-live-token` benötigt eine lokale Supabase-Instanz und die
+expliziten Flags `ASPEKT_DISPOSABLE_LOCAL_CI=true` und
+`ASPEKT_LOCAL_LIVEKIT_ENABLED=true`. Der Player verbindet sich
+ausschließlich mit dem lokalen LiveKit-Entwicklungsserver auf Port 7880.
+
+Die Function prüft den Supabase-Benutzer und seine Beta-Freigabe. Das für
+fünf Minuten gültige Token bindet die ASPEKT-ID an
+`aspekt-beta-rehearsal` und erlaubt das Empfangen von Bild und Ton.
+Publizieren von Medien und Daten ist für Zuschauer gesperrt.
+
+Der Chromium-Workflow startet eine synthetische Kamera und ein
+synthetisches Mikrofon als Quelle. Er prüft die Ablehnung von Gästen und
+noch nicht freigeschalteten Konten, Bild und Ton im ASPEKT-Player sowie
+das Senden und Moderieren von Chatnachrichten während der Wiedergabe.
+Beim Verlassen wird die Medienverbindung getrennt. Das LiveKit-Cloud-Projekt,
+der OBS-Eingang und die Einladung ans Mikrofon sind außerhalb dieses
+Player-Tests.

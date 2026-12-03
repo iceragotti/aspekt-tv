@@ -22,6 +22,7 @@ on:
       - 'App.tsx'
       - 'index.ts'
       - 'supabase/functions/video-playback/**'
+      - 'supabase/functions/aspekt-live-token/**'
       - 'scripts/image-worker.mjs'
       - 'scripts/validate-post-image.mjs'
       - '.github/workflows/identity-profile-integration.yml'
@@ -113,19 +114,27 @@ jobs:
           ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=64x64:d=2 -an -c:v libx264 -pix_fmt yuv420p "$ASPEKT_VIDEO_FIXTURE"
           source "$RUNNER_TEMP/profile-local.env"
           test "$API_URL" = "http://127.0.0.1:54321"
-          export SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" SUPABASE_ANON_KEY="$ANON_KEY"
           test_project="$RUNNER_TEMP/identity-profile-ci"
           mkdir -p "$test_project/supabase/functions"
-          cp -r supabase/functions/video-playback "$test_project/supabase/functions/"
-          printf 'VIDEO_PUBLIC_DELIVERY_ENABLED=true\nASPEKT_DISPOSABLE_LOCAL_CI=true\n' > "$test_project/playback.env"
-          (cd "$test_project"; exec supabase functions serve video-playback --no-verify-jwt --env-file playback.env) > "$RUNNER_TEMP/social-edge.log" 2>&1 &
+          cp -r supabase/functions/video-playback supabase/functions/aspekt-live-token "$test_project/supabase/functions/"
+          printf 'VIDEO_PUBLIC_DELIVERY_ENABLED=true\nASPEKT_DISPOSABLE_LOCAL_CI=true\nASPEKT_LOCAL_LIVEKIT_ENABLED=true\n' > "$test_project/playback.env"
+          (cd "$test_project"; exec supabase functions serve --no-verify-jwt --env-file playback.env) > "$RUNNER_TEMP/social-edge.log" 2>&1 &
           edge_pid=$!
-          EXPO_PUBLIC_SOCIAL_BETA=true EXPO_PUBLIC_TRUST_STAGING=false EXPO_PUBLIC_VIDEO_STAGING=true \
+          curl --retry 3 -fsSL https://github.com/livekit/livekit/releases/download/v1.13.11/livekit_1.13.11_linux_amd64.tar.gz \
+            | tar xz -C "$RUNNER_TEMP" livekit-server
+          printf 'rtc:\n  enable_loopback_candidate: true\n  use_external_ip: false\n' > "$RUNNER_TEMP/livekit.yaml"
+          "$RUNNER_TEMP/livekit-server" --dev --config "$RUNNER_TEMP/livekit.yaml" --bind 127.0.0.1 --node-ip 127.0.0.1 > "$RUNNER_TEMP/social-livekit.log" 2>&1 &
+          livekit_pid=$!
+          trap 'kill "$edge_pid" "$livekit_pid" 2>/dev/null || true' EXIT
+          EXPO_PUBLIC_ASPEKT_LOCAL_LIVEKIT=true EXPO_PUBLIC_SOCIAL_BETA=true EXPO_PUBLIC_TRUST_STAGING=false EXPO_PUBLIC_VIDEO_STAGING=true \
             EXPO_PUBLIC_SUPABASE_URL="$API_URL" EXPO_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
             npx --no-install expo export --platform web --output-dir "$RUNNER_TEMP/social-web"
+          cp node_modules/livekit-client/dist/livekit-client.umd.js "$RUNNER_TEMP/social-web/livekit-test.js"
+          printf '<!doctype html><script src="/livekit-test.js"></script>' > "$RUNNER_TEMP/social-web/livekit-test.html"
           python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/social-web" > "$RUNNER_TEMP/social-web.log" 2>&1 &
           web_pid=$!
-          trap 'kill "$edge_pid" "$web_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$edge_pid" "$web_pid" "$livekit_pid" 2>/dev/null || true' EXIT
           ready=0
           for i in $(seq 1 50); do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$API_URL/functions/v1/video-playback?id=invalid" || true)
@@ -136,6 +145,7 @@ jobs:
             cat "$RUNNER_TEMP/social-edge.log" "$RUNNER_TEMP/social-web.log"
             exit 1
           fi
+          curl -fsS -o /dev/null http://127.0.0.1:7880
           node scripts/test-social-core-browser.mjs
       - name: Stop disposable project
         if: always()

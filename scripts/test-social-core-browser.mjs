@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
@@ -58,7 +58,9 @@ sql(`
   insert into public.video_publications(review_id,published_by) values ('${videoId}','${reader.id}');
 `);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--allow-loopback-in-peer-connection'],
+});
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const tab = (page, name) => page.getByRole('tab', { name, exact: true });
 const text = (page, value) => page.getByText(value, { exact: true });
@@ -214,6 +216,51 @@ try {
   await button(b, 'ASPEKT Live öffnen').click();
   await expect(text(a, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
   await expect(text(b, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
+  const tokenUrl = url + '/functions/v1/aspekt-live-token';
+  assert.equal((await fetch(tokenUrl, { method: 'POST' })).status, 401);
+  const pendingEmail = 'pending_' + suffix + '@example.invalid';
+  await ok(admin.auth.admin.createUser({ email: pendingEmail, password, email_confirm: true }));
+  const pending = createClient(url, process.env.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  const { session } = await ok(pending.auth.signInWithPassword({ email: pendingEmail, password }));
+  assert.equal((await fetch(tokenUrl, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token },
+  })).status, 403);
+
+  const host = await browser.newPage();
+  await host.goto(app + '/livekit-test.html');
+  const enc = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = enc({ alg: 'HS256', typ: 'JWT' }) + '.' + enc({
+    iss: 'devkey', sub: 'synthetic-host', nbf: now, exp: now + 300,
+    video: { room: 'aspekt-beta-rehearsal', roomJoin: true, canPublish: true },
+  });
+  const hostToken = unsigned + '.' + createHmac('sha256', 'secret').update(unsigned).digest('base64url');
+  await host.evaluate(async token => {
+    window.hostRoom = new LivekitClient.Room();
+    await window.hostRoom.connect('ws://127.0.0.1:7880', token);
+    await window.hostRoom.localParticipant.setCameraEnabled(true);
+    await window.hostRoom.localParticipant.setMicrophoneEnabled(true);
+  }, hostToken);
+  const joined = b.waitForResponse(r => r.url() === tokenUrl);
+  await button(b, 'Livestream ansehen').click();
+  const joinResponse = await joined;
+  assert.ok(joinResponse.ok(), 'Could not obtain a local viewer token');
+  const { token } = await joinResponse.json();
+  const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+  assert.equal(claims.sub, reader.id);
+  assert.deepEqual(claims.video, {
+    room: 'aspekt-beta-rehearsal', roomJoin: true, canSubscribe: true, canPublish: false, canPublishData: false,
+  });
+  await expect(text(b, 'Mit dem Livestream verbunden.')).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => b.getByLabel('Livebild').evaluate(video => video.videoWidth), { timeout: 15000 }).toBeGreaterThan(0);
+  await expect.poll(async () => await button(b, 'Ton aktivieren').isVisible()
+    || await b.locator('section[aria-label="ASPEKT Live-Player"] audio').evaluate(audio => audio.currentTime > 0),
+  { timeout: 15000 }).toBe(true);
+  if (await button(b, 'Ton aktivieren').isVisible()) await button(b, 'Ton aktivieren').click();
+  await expect.poll(() => b.locator('section[aria-label="ASPEKT Live-Player"] audio').evaluate(audio => audio.currentTime),
+    { timeout: 15000 }).toBeGreaterThan(0);
+  console.log('PASS: local LiveKit playback delivers picture and sound to an approved ASPEKT viewer');
+
   await b.getByLabel('Chatnachricht').fill(liveMessage);
   const sent = b.waitForResponse(r => r.url() === url + '/rest/v1/rpc/aspekt_live_chat_send');
   await button(b, 'Nachricht senden').click();
@@ -224,6 +271,9 @@ try {
   await expect(button(b, 'Nachricht entfernen')).toHaveCount(0);
   await button(a, 'Nachricht entfernen').click();
   await expect(text(b, liveMessage)).toHaveCount(0);
+  await button(b, 'Livestream verlassen').click();
+  await expect(b.getByLabel('Livebild')).toHaveCount(0);
+  await host.close();
   await button(a, 'Zum Feed').click();
   await button(b, 'Zum Feed').click();
   console.log('PASS: Zuschauerchat in Echtzeit und Moderation in zwei Browser-Sitzungen');
