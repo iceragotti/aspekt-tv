@@ -79,3 +79,8 @@ das Senden und Moderieren von Chatnachrichten während der Wiedergabe.
 Beim Verlassen wird die Medienverbindung getrennt. Das LiveKit-Cloud-Projekt,
 der OBS-Eingang und die Einladung ans Mikrofon sind außerhalb dieses
 Player-Tests.
+
+Der erste vollständige Durchlauf mit dem direkten Player war erfolgreich.
+Das Testkonto empfing dekodiertes Video und abspielbares Audio, während der
+Zuschauerchat weiterlief. Nach dem Verlassen verschwand die Videospur aus der
+Ansicht. [Browsertest](https://github.com/iceragotti/aspekt-tv/actions/runs/47165918639)

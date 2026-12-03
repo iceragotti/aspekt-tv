@@ -1,3 +1,4 @@
+// eslint-disable-next-line import/no-unresolved -- Supabase Edge resolves npm: specifiers in Deno.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const base = Deno.env.get('SUPABASE_URL') ?? '';

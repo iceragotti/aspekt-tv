@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -236,7 +237,7 @@ try {
   });
   const hostToken = unsigned + '.' + createHmac('sha256', 'secret').update(unsigned).digest('base64url');
   await host.evaluate(async token => {
-    window.hostRoom = new LivekitClient.Room();
+    window.hostRoom = new window.LivekitClient.Room();
     await window.hostRoom.connect('ws://127.0.0.1:7880', token);
     await window.hostRoom.localParticipant.setCameraEnabled(true);
     await window.hostRoom.localParticipant.setMicrophoneEnabled(true);
