@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { createClient } from '@supabase/supabase-js';
+
+const url = 'http://127.0.0.1:54321';
+const app = 'http://127.0.0.1:4173';
+assert.equal(process.env.SUPABASE_URL, url);
+const { chromium, expect } = await import(pathToFileURL(process.env.ASPEKT_PLAYWRIGHT_MODULE));
+const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+const sql = input => execFileSync('docker', [
+  'exec', '-i', 'supabase_db_identity-profile-ci', 'psql', '-X', '-U',
+  'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1',
+], { input, stdio: ['pipe', 'pipe', 'pipe'] });
+
+async function ok(request) {
+  const { data, error } = await request;
+  assert.equal(error, null, error?.message);
+  return data;
+}
+
+const suffix = randomUUID().slice(0, 8);
+const password = 'Disposable-social-ui-92!';
+async function seed(label, visibility) {
+  const username = `ui_${label}_${suffix}`;
+  const email = username + '@example.invalid';
+  const { user } = await ok(admin.auth.admin.createUser({ email, password, email_confirm: true }));
+  assert.match(user.id, /^[0-9a-f-]{36}$/);
+  sql(`
+    insert into beta_security.members(user_id,state,approved_at,approved_by)
+      values ('${user.id}','approved',now(),'${user.id}');
+    insert into public.identity_profiles(owner_id,username,display_name,visibility)
+      values ('${user.id}','${username}','${username}','${visibility}');
+  `);
+  return { id: user.id, username, email };
+}
+
+const author = await seed('author', 'private');
+const reader = await seed('reader', 'beta');
+const videoId = randomUUID();
+const asset = videoId + '/' + randomUUID() + '.mp4';
+const videoTitle = 'Freigegebenes Browsertestvideo';
+await ok(admin.storage.from('aspekt-video-processed').upload(
+  asset, readFileSync(process.env.ASPEKT_VIDEO_FIXTURE), { contentType: 'video/mp4' },
+));
+sql(`
+  insert into public.video_channels(owner_id,handle,display_name)
+    values ('${author.id}','${author.username}','Testkanal');
+  insert into public.video_review(id,owner_id,object_path,validated_at,state,processed_path)
+    values ('${videoId}','${author.id}','${author.id}/${randomUUID()}.mp4',now(),'approved','${asset}');
+  insert into public.video_metadata(review_id,owner_id,title,kind)
+    values ('${videoId}','${author.id}','${videoTitle}','video');
+  insert into public.video_publications(review_id,published_by) values ('${videoId}','${reader.id}');
+`);
+
+const browser = await chromium.launch();
+const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const tab = (page, name) => page.getByRole('tab', { name, exact: true });
+const text = (page, value) => page.getByText(value, { exact: true });
+const card = (page, value) => text(page, value).locator('..');
+const authorPost = 'ASPEKT · nur für bestätigte Follower';
+const privatePost = 'ASPEKT · privater Kontrollbeitrag';
+const readerPost = 'ASPEKT · sichtbarer Communitybeitrag';
+const comment = 'Browser-Kommentar von Konto B';
+const quote = 'Browser-Zitat von Konto B';
+const refresh = page => button(page, 'Aktualisieren').click();
+const composer = page => button(page, /^Was bewegt dich gerade\?/).click();
+const chooseVisibility = (page, name) => page.getByRole('radio', { name }).click();
+
+async function login(account) {
+  const page = await browser.newPage();
+  await page.goto(app);
+  await button(page, 'ASPEKT ID').click();
+  await page.getByLabel('E-Mail', { exact: true }).fill(account.email);
+  await page.getByLabel('Passwort', { exact: true }).fill(password);
+  await button(page, 'Anmelden').click();
+  await expect(page.getByText('E-Mail-Adresse bestätigt.', { exact: true })).toBeVisible();
+  await button(page, 'Schließen / als Gast weiter').click();
+  await expect(tab(page, 'Für dich')).toHaveAttribute('aria-selected', 'true');
+  await expect(button(page, 'Reposts und Zitate entdecken')).toBeEnabled();
+  return page;
+}
+
+async function publishText(page, body, visibility) {
+  await composer(page);
+  await page.getByLabel('Beitragstext').fill(body);
+  await chooseVisibility(page, visibility);
+  await button(page, 'Veröffentlichen').click();
+  await expect(text(page, body)).toBeVisible();
+}
+
+async function network(page, account) {
+  await button(page, 'Mein Konto').click();
+  await page.getByLabel('Benutzername suchen').fill(account.username);
+  await button(page, 'Suchen').click();
+}
+
+try {
+  const a = await login(author);
+  const b = await login(reader);
+  await publishText(a, authorPost, /Bestätigte Follower/);
+  await publishText(a, privatePost, /Nur ich/);
+  await publishText(b, readerPost, /Beta-Community/);
+  await refresh(b);
+  await expect(text(b, readerPost)).toBeVisible();
+  await expect(text(b, authorPost)).toHaveCount(0);
+  await network(b, author);
+  await button(b, 'Folgeanfrage senden').click();
+  await expect(button(b, 'Anfrage zurückziehen')).toBeVisible();
+  await button(b, 'Schließen / als Gast weiter').click();
+  await tab(b, 'Gefolgt').click();
+  await expect(b.getByText(/Noch keine sichtbaren Beiträge von Profilen/)).toBeVisible();
+
+  await button(a, 'Mein Konto').click();
+  await button(a, 'Netzwerk aktualisieren').click();
+  await button(a, 'Annehmen').click();
+  await expect(button(a, 'Annehmen')).toHaveCount(0);
+  await button(a, 'Schließen / als Gast weiter').click();
+  await refresh(b);
+  await expect(text(b, authorPost)).toBeVisible();
+  await expect(text(b, privatePost)).toHaveCount(0);
+  await expect(text(b, readerPost)).toHaveCount(0);
+  await tab(b, 'Für dich').click();
+  await expect(text(b, readerPost)).toBeVisible();
+  console.log('PASS: Texte, beide Feeds, ausstehende/bestätigte Anfragen und private Beiträge');
+
+  await composer(a);
+  await chooseVisibility(a, /Bestätigte Follower/);
+  const chooser = a.waitForEvent('filechooser');
+  await button(a, 'JPEG auswählen und privat hochladen').click();
+  await (await chooser).setFiles(process.env.AVATAR_FIXTURE);
+  await expect(text(a, 'Bild privat gespeichert. Serverseitige Prüfung steht aus.')).toBeVisible();
+  await expect(button(a, 'Veröffentlichen')).toBeDisabled();
+  execFileSync(process.execPath, ['scripts/image-worker.mjs'], { stdio: 'inherit' });
+  await refresh(a);
+  await expect(button(a, 'Veröffentlichen')).toBeEnabled();
+  await button(a, 'Veröffentlichen').click();
+  await refresh(b);
+  await button(b, 'Bild anzeigen').click();
+  const image = b.getByLabel('Validiertes Beitragsbild');
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate(node =>
+    node instanceof HTMLImageElement ? node.complete && node.naturalWidth > 0
+      : [...node.querySelectorAll('img')].some(img => img.complete && img.naturalWidth > 0),
+  )).toBe(true);
+  console.log('PASS: JPEG-Dateiauswahl, Serverprüfung, Publikation ohne Text und Bildanzeige');
+
+  await composer(a);
+  await chooseVisibility(a, /Bestätigte Follower/);
+  await button(a, 'Eigenes freigegebenes Video auswählen').click();
+  await a.getByRole('radio', { name: videoTitle, exact: true }).click();
+  await button(a, 'Veröffentlichen').click();
+  await expect(button(a, 'Video anzeigen')).toBeVisible();
+  await refresh(b);
+  await button(b, 'Video anzeigen').click();
+  await button(b, '▶ Video laden').click();
+  const player = b.locator('video');
+  await expect(player).toBeVisible();
+  await expect.poll(() => player.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
+  await player.evaluate(video => video.play());
+  await expect.poll(() => player.evaluate(video => video.currentTime)).toBeGreaterThan(0);
+  console.log('PASS: Freigegebenes Video anhängen, ohne Text veröffentlichen und abspielen');
+
+  const target = card(b, authorPost);
+  await button(target, 'Gefällt mir').click();
+  await expect(button(target, 'Like zurücknehmen')).toBeVisible();
+  await button(target, 'Like zurücknehmen').click();
+  await expect(button(target, 'Gefällt mir')).toBeVisible();
+  await button(target, /Kommentare öffnen/).click();
+  await target.getByLabel('Kommentartext').fill(comment);
+  await button(target, 'Absenden').click();
+  await expect(text(target, comment)).toBeVisible();
+  await button(target, 'Repost-Optionen').click();
+  await target.getByLabel('Eigene Meinung zum Beitrag').fill(quote);
+  await button(target, 'Zitatbeitrag speichern').click();
+  await button(b, 'Reposts und Zitate entdecken').click();
+  await expect(text(b, quote)).toBeVisible();
+  await button(b, 'Reposts ausblenden').click();
+
+  await button(target, 'Privat speichern').click();
+  await button(b, 'ASPEKT Saved · Meine Sammlung').click();
+  await expect(text(b, authorPost)).toHaveCount(2);
+  await button(a, 'ASPEKT Saved · Meine Sammlung').click();
+  await expect(text(a, 'Noch keine sichtbaren gespeicherten Beiträge.')).toBeVisible();
+  await button(b, 'Sammlung ausblenden').click();
+  await button(target, 'Lesezeichen entfernen').click();
+  await expect(button(target, 'Privat speichern')).toBeVisible();
+  await button(target, 'Privat speichern').click();
+  console.log('PASS: Like und Rücknahme, Kommentar, Zitat-Repost und private Sammlung');
+
+  await network(a, reader);
+  await button(a, 'Blockieren').click();
+  await button(a, 'Blockierung bestätigen').click();
+  await expect(button(a, 'Entblockieren')).toBeVisible();
+  await button(a, 'Schließen / als Gast weiter').click();
+  await expect(text(a, privatePost)).toBeVisible();
+  await expect(text(a, readerPost)).toHaveCount(0);
+  await refresh(b);
+  await expect(text(b, readerPost)).toBeVisible();
+  await expect(text(b, authorPost)).toHaveCount(0);
+  await expect(button(b, 'Bild anzeigen')).toHaveCount(0);
+  await expect(button(b, 'Video anzeigen')).toHaveCount(0);
+  await button(b, 'ASPEKT Saved · Meine Sammlung').click();
+  await expect(text(b, 'Noch keine sichtbaren gespeicherten Beiträge.')).toBeVisible();
+  await button(b, 'Reposts und Zitate entdecken').click();
+  await expect(text(b, quote)).toHaveCount(0);
+  console.log('PASS: Blockierung in beide Richtungen, einschließlich Medien, Lesezeichen und Reposts');
+} finally {
+  await browser.close();
+}

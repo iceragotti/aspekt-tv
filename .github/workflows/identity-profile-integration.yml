@@ -17,6 +17,10 @@ on:
       - 'supabase/tests/identity_notifications.sql'
       - 'scripts/test-identity-profiles-integration.mjs'
       - 'scripts/test-identity-publishing-integration.mjs'
+      - 'scripts/test-social-core-browser.mjs'
+      - 'src/**'
+      - 'App.tsx'
+      - 'supabase/functions/video-playback/**'
       - 'scripts/image-worker.mjs'
       - 'scripts/validate-post-image.mjs'
       - '.github/workflows/identity-profile-integration.yml'
@@ -95,6 +99,41 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           node scripts/test-identity-profiles-integration.mjs
           node scripts/test-identity-publishing-integration.mjs
+      - name: Exercise Social Core in two Chromium sessions
+        if: github.ref == 'refs/heads/feature/social-core-2'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/social-browser" --no-audit --no-fund @playwright/test@1.58.2
+          "$RUNNER_TEMP/social-browser/node_modules/.bin/playwright" install --with-deps chromium
+          export ASPEKT_PLAYWRIGHT_MODULE="$RUNNER_TEMP/social-browser/node_modules/@playwright/test/index.mjs"
+          export AVATAR_FIXTURE="$RUNNER_TEMP/avatar.jpg"
+          export ASPEKT_VIDEO_FIXTURE="$RUNNER_TEMP/social-browser.mp4"
+          ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=64x64:d=2 -an -c:v libx264 -pix_fmt yuv420p "$ASPEKT_VIDEO_FIXTURE"
+          source "$RUNNER_TEMP/profile-local.env"
+          test "$API_URL" = "http://127.0.0.1:54321"
+          export SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          test_project="$RUNNER_TEMP/identity-profile-ci"
+          mkdir -p "$test_project/supabase/functions"
+          cp -r supabase/functions/video-playback "$test_project/supabase/functions/"
+          printf 'VIDEO_PUBLIC_DELIVERY_ENABLED=true\nASPEKT_DISPOSABLE_LOCAL_CI=true\n' > "$test_project/playback.env"
+          (cd "$test_project"; exec supabase functions serve video-playback --no-verify-jwt --env-file playback.env) > "$RUNNER_TEMP/social-edge.log" 2>&1 &
+          edge_pid=$!
+          EXPO_PUBLIC_TRUST_STAGING=false EXPO_PUBLIC_VIDEO_STAGING=true \
+            EXPO_PUBLIC_SUPABASE_URL="$API_URL" EXPO_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
+            npx --no-install expo export --platform web --output-dir "$RUNNER_TEMP/social-web"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/social-web" > "$RUNNER_TEMP/social-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$edge_pid" "$web_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 50); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$API_URL/functions/v1/video-playback?id=invalid" || true)
+            if [ "$code" = 400 ] && curl -fsS -o /dev/null http://127.0.0.1:4173; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            cat "$RUNNER_TEMP/social-edge.log" "$RUNNER_TEMP/social-web.log"
+            exit 1
+          fi
+          node scripts/test-social-core-browser.mjs
       - name: Stop disposable project
         if: always()
         run: |
