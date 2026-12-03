@@ -26,12 +26,20 @@ select public.identity_notification_read(event_key,event_at) from public.identit
 do $test$ begin
  if public.identity_notification_unread()<>3 or not exists(select 1 from public.identity_notification_feed() where kind='like' and is_read) then raise exception 'Read state incorrect'; end if;
 end $test$;
+select public.identity_notification_read_all();
+select public.identity_notification_read_all();
+do $test$ begin
+ if public.identity_notification_unread()<>0 or exists(select 1 from public.identity_notification_feed() where not is_read) then raise exception 'Mark all failed'; end if;
+end $test$;
+select set_config('request.jwt.claim.sub','73000000-0000-4000-8000-000000000002',true);
+select public.identity_notification_read_all();
+select set_config('request.jwt.claim.sub','73000000-0000-4000-8000-000000000001',true);
 reset role;
 update identity_publishing.posts set visibility='private' where id='73000000-0000-4000-8000-000000000003';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','73000000-0000-4000-8000-000000000001',true);
 do $test$ begin
- if (select count(*) from public.identity_notification_feed())<>1 or public.identity_notification_unread()<>1 then raise exception 'Revoked post activity exposed'; end if;
+ if (select count(*) from public.identity_notification_feed())<>1 or public.identity_notification_unread()<>0 then raise exception 'Revoked post activity exposed'; end if;
 end $test$;
 select public.identity_graph_action('73000000-0000-4000-8000-000000000002','block');
 do $test$ begin
@@ -40,6 +48,6 @@ end $test$;
 reset role;
 set local role anon;
 do $test$ begin
- if has_function_privilege(current_user,'public.identity_notification_feed(timestamptz,text,integer)','EXECUTE') or has_function_privilege(current_user,'public.identity_notification_read(text,timestamptz)','EXECUTE') or has_function_privilege(current_user,'public.identity_notification_unread()','EXECUTE') then raise exception 'Anonymous notification access'; end if;
+ if has_function_privilege(current_user,'public.identity_notification_read_all()','EXECUTE') or has_function_privilege(current_user,'public.identity_notification_feed(timestamptz,text,integer)','EXECUTE') or has_function_privilege(current_user,'public.identity_notification_read(text,timestamptz)','EXECUTE') or has_function_privilege(current_user,'public.identity_notification_unread()','EXECUTE') then raise exception 'Anonymous notification access'; end if;
 end $test$;
 rollback;
