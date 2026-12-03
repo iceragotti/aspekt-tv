@@ -8,6 +8,7 @@ import {privateVideoEnabled} from '../lib/privateVideo';
 type Visibility='private'|'followers'|'beta';
 type Post={id:string;body:string;visibility:Visibility;state:'draft'|'published';published_at:string|null};
 type FeedPost={id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string};
+type RepostRow={post_id:string;reposter_id:string;reposter_username:string;reposter_display_name:string;quote_body:string;reposted_at:string;original_username:string;original_display_name:string;original_body:string;original_published_at:string};
 type CommentRow={id:string;parent_id:string|null;username:string|null;display_name:string|null;body:string;created_at:string;owned_by_me:boolean;edited_at:string|null;is_deleted:boolean};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
@@ -23,6 +24,9 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  const [deleteComment,setDeleteComment]=useState<string|null>(null);
  const [commentMore,setCommentMore]=useState(false);
  const [reposts,setReposts]=useState<Record<string,{repost_count:number;reposted_by_me:boolean}>>({});
+ const [repostFeed,setRepostFeed]=useState<RepostRow[]>([]);
+ const [repostFeedOpen,setRepostFeedOpen]=useState(false);
+ const [repostFeedMore,setRepostFeedMore]=useState(false);
  const [quotePost,setQuotePost]=useState<string|null>(null);
  const [quote,setQuote]=useState('');
  const [likes,setLikes]=useState<Record<string,{like_count:number;liked_by_me:boolean}>>({});
@@ -110,6 +114,19 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   await authorize();
   if(active.current)setReposts(old=>{const next={...old};for(const [id,v] of entries){if(v)next[id]=v;else delete next[id];}return next;});
  }
+ async function loadRepostFeed(append=false){
+  if(lock.current||!ready)return;
+  lock.current=true;setBusy(true);setNotice('');
+  try{
+   await authorize();
+   const last=append?repostFeed[repostFeed.length-1]:null;
+   const r=await supabase.rpc('identity_repost_feed',{p_before:last?.reposted_at??null,p_before_post:last?.post_id??null,p_before_user:last?.reposter_id??null,p_limit:30});
+   if(r.error||!Array.isArray(r.data))throw Error('feed');
+   await authorize();
+   if(active.current){const rows:RepostRow[]=r.data;setRepostFeed(old=>last?[...old,...rows.filter(x=>!old.some(y=>y.post_id===x.post_id&&y.reposter_id===x.reposter_id))]:rows);setRepostFeedMore(rows.length===30);setRepostFeedOpen(true);}
+  }catch{if(active.current){setRepostFeed([]);setRepostFeedMore(false);setRepostFeedOpen(false);setNotice('Repost-Feed derzeit nicht verfügbar.');}}
+  finally{lock.current=false;if(active.current)setBusy(false);}
+ }
  async function changeRepost(id:string,remove:boolean,body:string){
   if(lock.current||!ready||!reposts[id])return;
   lock.current=true;setBusy(true);setNotice('');
@@ -119,6 +136,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    const r=remove?await supabase.rpc('identity_repost_remove',{p_post:id}):await supabase.rpc('identity_repost_save',{p_post:id,p_quote:body});
    if(r.error)throw r.error;
    saved=true;await authorize();
+   if(active.current){setRepostFeed([]);setRepostFeedOpen(false);setRepostFeedMore(false);}
    await readReposts(feed.filter(p=>p.id===id));
    if(active.current){setQuotePost(null);setQuote('');setNotice(remove?'Repost entfernt.':'Repost gespeichert.');}
   }catch{if(active.current){setReposts(old=>{const next={...old};delete next[id];return next;});setNotice(saved?'Änderung gespeichert. Bitte aktualisieren.':'Repost derzeit nicht verfügbar.');}}
@@ -164,6 +182,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
  async function refresh(){
+  setRepostFeed([]);setRepostFeedOpen(false);setRepostFeedMore(false);
   setBadges({});
   setCommentCounts({});
   setDiscussion(null);setComments([]);setCommentText('');setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentMore(false);
@@ -261,6 +280,14 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:secondary('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <View style={s.feedHeading}><Text style={s.title}>Neueste Beiträge</Text>{secondary('Aktualisieren',()=>void run('refresh'))}</View>
+  {secondary(repostFeedOpen?'Reposts ausblenden':'Reposts und Zitate entdecken',()=>{if(repostFeedOpen){setRepostFeedOpen(false);setRepostFeed([]);setRepostFeedMore(false);}else void loadRepostFeed();},!ready)}
+  {repostFeedOpen&&<View style={s.group}>
+   <Text style={s.title}>Reposts und Zitate</Text>
+   {secondary('Reposts aktualisieren',()=>void loadRepostFeed())}
+   {repostFeed.map(r=><View key={r.post_id+':'+r.reposter_id} style={s.feedCard}><Text style={s.hint}>{r.quote_body?'Zitat von':'Weiterverbreitet von'} @{r.reposter_username} · {new Date(r.reposted_at).toLocaleString('de-AT')}</Text><Text style={s.author}>{r.reposter_display_name}</Text>{!!r.quote_body&&<Text style={s.postBody}>{r.quote_body}</Text>}<View style={s.item}><Text style={s.author}>{r.original_display_name}</Text><Text style={s.hint}>@{r.original_username} · {new Date(r.original_published_at).toLocaleString('de-AT')}</Text><Text style={s.postBody}>{r.original_body}</Text></View></View>)}
+   {!repostFeed.length&&<Text style={s.hint}>Noch keine sichtbaren Reposts.</Text>}
+   {repostFeedMore&&button('Weitere Reposts laden',()=>void loadRepostFeed(true))}
+  </View>}
   {feed.map(p=><View key={p.id} style={s.feedCard}><View style={s.authorRow}><View style={s.monogram}><Text style={s.monogramText}>{p.display_name.trim().slice(0,2).toUpperCase()}</Text></View><View style={{flex:1,gap:3}}><Text style={s.author}>{p.display_name}{badges[p.owner_id]&&<Text accessibilityLabel={badges[p.owner_id]==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:badges[p.owner_id]==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text></View></View><Text style={s.postBody}>{p.body}</Text><View style={s.actions}>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel={discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?', '+commentCounts[p.id]:'')} accessibilityState={{expanded:discussion===p.id,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');}} style={[s.actionButton,(busy||!ready)&&s.disabled]}><Text style={s.actionGlyph}>▢</Text><Text style={s.secondaryText}>{discussion===p.id?'Schließen':'Kommentare'}{commentCounts[p.id]>0?' '+commentCounts[p.id]:''}</Text></Pressable>{reposts[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel="Repost-Optionen" accessibilityState={{expanded:quotePost===p.id,selected:reposts[p.id].reposted_by_me}} disabled={busy||!ready} onPress={()=>{setQuotePost(quotePost===p.id?null:p.id);setQuote('');}} style={s.actionButton}><Text style={{color:reposts[p.id].reposted_by_me?'#ff6688':'#e4b5c3',fontSize:22}}>↻</Text><Text style={s.secondaryText}>Repost{reposts[p.id].repost_count>0?' '+reposts[p.id].repost_count:''}</Text></Pressable>}</View>
   {quotePost===p.id&&reposts[p.id]&&<View style={s.group}>
    {reposts[p.id].reposted_by_me?button('Repost entfernen',()=>void changeRepost(p.id,true,'')):button('Beitrag weiterverbreiten',()=>void changeRepost(p.id,false,''))}
