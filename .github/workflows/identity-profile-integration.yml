@@ -39,9 +39,11 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
-      - uses: supabase/setup-cli@v3
-        with:
-          version: ^2
+      - name: Install Supabase CLI
+        timeout-minutes: 3
+        run: |
+          npm install --prefix "$RUNNER_TEMP/social-supabase" --no-audit --no-fund supabase@2.122.1
+          echo "$RUNNER_TEMP/social-supabase/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Start disposable Supabase
         run: |
           mkdir -p "$RUNNER_TEMP/identity-profile-ci"
