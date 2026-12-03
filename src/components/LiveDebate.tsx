@@ -54,17 +54,23 @@ export default function LiveDebate({ ownerId, staff }: { ownerId: string; staff:
   const lock = useRef(false);
   const generation = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     const current = ++generation.current;
-    const result = await supabase.rpc('aspekt_live_debates');
-    if (!alive.current || current !== generation.current) return;
-    if (result.error || !Array.isArray(result.data)) {
-      setDebate(null);
-      setLoaded(false);
-      return;
-    }
-    setDebate(result.data[0] ?? null);
-    setLoaded(true);
+    return Promise.resolve(supabase.rpc('aspekt_live_debates')).then(result => {
+      if (!alive.current || current !== generation.current) return;
+      if (result.error || !Array.isArray(result.data)) {
+        setDebate(null);
+        setLoaded(false);
+        return;
+      }
+      setDebate(result.data[0] ?? null);
+      setLoaded(true);
+    });
+  }, []);
+
+  const stopLoading = useCallback(() => {
+    alive.current = false;
+    generation.current++;
   }, []);
 
   useEffect(() => {
@@ -72,11 +78,10 @@ export default function LiveDebate({ ownerId, staff }: { ownerId: string; staff:
     void load();
     const timer = setInterval(() => void load(), 10000);
     return () => {
-      alive.current = false;
-      generation.current++;
+      stopLoading();
       clearInterval(timer);
     };
-  }, [load, ownerId]);
+  }, [load, ownerId, stopLoading]);
 
   async function change(action: 'select' | 'open' | 'finish') {
     if (lock.current) return;
