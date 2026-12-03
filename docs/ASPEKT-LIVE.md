@@ -26,3 +26,32 @@ Sendestrecke für Hosts und die Sprecherbühne sind offene Ausbauschritte. Die
 Sprecherbühne benötigt einen Medienserver, der Mikrofonrechte pro Teilnehmer
 erteilt und bei Entzug tatsächlich widerruft. Ein eingetragener Player-Link
 allein stellt diese Funktion nicht bereit.
+
+## Isolierte Probe der Sprecherbühne
+
+`scripts/test-livekit-stage-local.mjs` verbindet drei getrennte
+Chromium-Sitzungen mit einem lokalen LiveKit-Testserver. Es überprüft
+Medienempfang anhand eingehender WebRTC-Pakete und ändert Teilnehmerrechte
+über die Room-Service-API. Das Publikum erhält reine Leserechte. Der Gast
+wird für das Mikrofon freigeschaltet und die Kamera bleibt gesperrt.
+Beim Entzug verschwinden die Tonspur beim Zuschauer und die
+Veröffentlichungsberechtigung auf dem Server. Ein neuer Sendeversuch
+wird geprüft.
+
+Für die isolierte Wiederholung verwendet der Test LiveKit Server 1.13.11,
+`livekit-client` 2.26.2, `livekit-server-sdk` 2.20.1 und Playwright 1.58.2.
+Den LiveKit-Entwicklungsserver an `127.0.0.1:7880` binden und
+`rtc.enable_loopback_candidate: true` in seiner lokalen YAML setzen.
+Diese lokale Entwicklungsinstanz ist ausschließlich für den Test gedacht.
+Der Test bezieht die temporär installierten Module über folgende Variablen.
+
+- `ASPEKT_LIVEKIT_SERVER_MODULE` zeigt auf `livekit-server-sdk/dist/index.js`.
+- `ASPEKT_LIVEKIT_BROWSER_BUNDLE` zeigt auf `livekit-client/dist/livekit-client.umd.js`.
+- `ASPEKT_PLAYWRIGHT_MODULE` zeigt auf `playwright/index.mjs`.
+- `ASPEKT_CHROMIUM_PATH` kann einen lokalen Chromium-Browser angeben.
+
+Dann `node scripts/test-livekit-stage-local.mjs` ausführen. Die Probe
+verwendet synthetische Kamera und Mikrofon. Im angeschlossenen ASPEKT-Test
+folgen OBS-Ingress, die Bedienung der Mikrofon-Einladungen über ASPEKT ID
+und ein gemeinsamer Durchlauf mit dem Zuschauerchat. Der Chat hat bereits
+einen separaten Browsertest.
