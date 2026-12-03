@@ -22,6 +22,9 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  const [editComment,setEditComment]=useState<string|null>(null);
  const [deleteComment,setDeleteComment]=useState<string|null>(null);
  const [commentMore,setCommentMore]=useState(false);
+ const [reposts,setReposts]=useState<Record<string,{repost_count:number;reposted_by_me:boolean}>>({});
+ const [quotePost,setQuotePost]=useState<string|null>(null);
+ const [quote,setQuote]=useState('');
  const [likes,setLikes]=useState<Record<string,{like_count:number;liked_by_me:boolean}>>({});
  const [imageAvailable,setImageAvailable]=useState<Record<string,boolean>>({});
  const [feedImage,setFeedImage]=useState<{id:string;uri:string}|null>(null);
@@ -100,6 +103,27 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   }));
   if(active.current)setLikes(old=>{const next={...old};for(const [id,v] of entries){if(v)next[id]=v;else delete next[id];}return next;});
  }
+ async function readReposts(posts:FeedPost[]){
+  const entries=await Promise.all(posts.map(async p=>{
+   try{const r=await supabase.rpc('identity_repost_summary',{p_post:p.id});const v=r.data?.[0];return [p.id,!r.error&&v&&Number.isSafeInteger(v.repost_count)&&v.repost_count>=0&&typeof v.reposted_by_me==='boolean'?v:null] as const;}catch{return [p.id,null] as const;}
+  }));
+  await authorize();
+  if(active.current)setReposts(old=>{const next={...old};for(const [id,v] of entries){if(v)next[id]=v;else delete next[id];}return next;});
+ }
+ async function changeRepost(id:string,remove:boolean,body:string){
+  if(lock.current||!ready||!reposts[id])return;
+  lock.current=true;setBusy(true);setNotice('');
+  let saved=false;
+  try{
+   await authorize();
+   const r=remove?await supabase.rpc('identity_repost_remove',{p_post:id}):await supabase.rpc('identity_repost_save',{p_post:id,p_quote:body});
+   if(r.error)throw r.error;
+   saved=true;await authorize();
+   await readReposts(feed.filter(p=>p.id===id));
+   if(active.current){setQuotePost(null);setQuote('');setNotice(remove?'Repost entfernt.':'Repost gespeichert.');}
+  }catch{if(active.current){setReposts(old=>{const next={...old};delete next[id];return next;});setNotice(saved?'Änderung gespeichert. Bitte aktualisieren.':'Repost derzeit nicht verfügbar.');}}
+  finally{lock.current=false;if(active.current)setBusy(false);}
+ }
  async function toggleLike(id:string){
   if(lock.current||!ready||!likes[id])return;
   lock.current=true;setBusy(true);setNotice('');
@@ -143,14 +167,14 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   setBadges({});
   setCommentCounts({});
   setDiscussion(null);setComments([]);setCommentText('');setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentMore(false);
-  setLikes({});
+  setLikes({});setReposts({});setQuotePost(null);setQuote('');
   setFeedImage(null);
   setImageAvailable({});
   await authorize();
   const [m,f]=await Promise.all([supabase.rpc('identity_post_mine'),supabase.rpc('identity_post_feed',{p_limit:30})]);
   if(m.error||f.error)throw Error('load');
   if(active.current){setMine(m.data??[]);setFeed(f.data??[]);setMore((f.data??[]).length===30);setReady(true);}
-  await Promise.all([readLikes(f.data??[]),readCommentCounts(f.data??[]),readBadges(f.data??[]),readImageAvailability(f.data??[])]);
+  await Promise.all([readLikes(f.data??[]),readReposts(f.data??[]),readCommentCounts(f.data??[]),readBadges(f.data??[]),readImageAvailability(f.data??[])]);
  }
  function reset(){setPreview(null);setImageSaved(false);setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
  async function uploadImage(){
@@ -202,7 +226,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
     const r=await supabase.rpc('identity_post_feed',{p_before:last.published_at,p_before_id:last.id,p_limit:30});
     if(r.error)throw r.error;
     if(active.current){const next:FeedPost[]=r.data??[];setFeed(old=>[...old,...next.filter(p=>!old.some(x=>x.id===p.id))]);setMore(next.length===30);}
-    await Promise.all([readLikes(r.data??[]),readCommentCounts(r.data??[]),readBadges(r.data??[]),readImageAvailability(r.data??[])]);
+    await Promise.all([readLikes(r.data??[]),readReposts(r.data??[]),readCommentCounts(r.data??[]),readBadges(r.data??[]),readImageAvailability(r.data??[])]);
     return;
    }
    await refresh();
@@ -237,7 +261,13 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
    {deleting===p.id?<View style={s.group}><Text style={s.text}>Diesen Beitrag endgültig löschen?</Text>{button('Löschen bestätigen',()=>void run('delete',p.id))}{button('Abbrechen',()=>setDeleting(null))}</View>:secondary('Löschen',()=>setDeleting(p.id))}
   </View>)}
   <View style={s.feedHeading}><Text style={s.title}>Neueste Beiträge</Text>{secondary('Aktualisieren',()=>void run('refresh'))}</View>
-  {feed.map(p=><View key={p.id} style={s.feedCard}><View style={s.authorRow}><View style={s.monogram}><Text style={s.monogramText}>{p.display_name.trim().slice(0,2).toUpperCase()}</Text></View><View style={{flex:1,gap:3}}><Text style={s.author}>{p.display_name}{badges[p.owner_id]&&<Text accessibilityLabel={badges[p.owner_id]==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:badges[p.owner_id]==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text></View></View><Text style={s.postBody}>{p.body}</Text><View style={s.actions}>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel={discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?', '+commentCounts[p.id]:'')} accessibilityState={{expanded:discussion===p.id,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');}} style={[s.actionButton,(busy||!ready)&&s.disabled]}><Text style={s.actionGlyph}>▢</Text><Text style={s.secondaryText}>{discussion===p.id?'Schließen':'Kommentare'}{commentCounts[p.id]>0?' '+commentCounts[p.id]:''}</Text></Pressable></View>
+  {feed.map(p=><View key={p.id} style={s.feedCard}><View style={s.authorRow}><View style={s.monogram}><Text style={s.monogramText}>{p.display_name.trim().slice(0,2).toUpperCase()}</Text></View><View style={{flex:1,gap:3}}><Text style={s.author}>{p.display_name}{badges[p.owner_id]&&<Text accessibilityLabel={badges[p.owner_id]==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:badges[p.owner_id]==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text></View></View><Text style={s.postBody}>{p.body}</Text><View style={s.actions}>{likes[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={likes[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:likes[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:likes[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{likes[p.id].liked_by_me?'♥':'♡'}{likes[p.id].like_count>0?' '+likes[p.id].like_count:''}</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel={discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+(commentCounts[p.id]>0?', '+commentCounts[p.id]:'')} accessibilityState={{expanded:discussion===p.id,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');}} style={[s.actionButton,(busy||!ready)&&s.disabled]}><Text style={s.actionGlyph}>▢</Text><Text style={s.secondaryText}>{discussion===p.id?'Schließen':'Kommentare'}{commentCounts[p.id]>0?' '+commentCounts[p.id]:''}</Text></Pressable>{reposts[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel="Repost-Optionen" accessibilityState={{expanded:quotePost===p.id,selected:reposts[p.id].reposted_by_me}} disabled={busy||!ready} onPress={()=>{setQuotePost(quotePost===p.id?null:p.id);setQuote('');}} style={s.actionButton}><Text style={{color:reposts[p.id].reposted_by_me?'#ff6688':'#e4b5c3',fontSize:22}}>↻</Text><Text style={s.secondaryText}>Repost{reposts[p.id].repost_count>0?' '+reposts[p.id].repost_count:''}</Text></Pressable>}</View>
+  {quotePost===p.id&&reposts[p.id]&&<View style={s.group}>
+   {reposts[p.id].reposted_by_me?button('Repost entfernen',()=>void changeRepost(p.id,true,'')):button('Beitrag weiterverbreiten',()=>void changeRepost(p.id,false,''))}
+   <TextInput accessibilityLabel="Eigene Meinung zum Beitrag" placeholder="Mit eigener Meinung zitieren" placeholderTextColor="#a1a1aa" multiline maxLength={2000} editable={!busy} value={quote} onChangeText={setQuote} style={s.input}/>
+   {button('Zitatbeitrag speichern',()=>void changeRepost(p.id,false,quote.trim()),!quote.trim())}
+   {secondary('Abbrechen',()=>{setQuotePost(null);setQuote('');})}
+  </View>}
   {discussion===p.id&&<View style={s.group}>
    {comments.map(c=><View key={c.id} style={[s.commentCard,c.parent_id?s.replyCard:null]}>
     <View style={s.authorRow}>
