@@ -1,4 +1,14 @@
 begin;
+alter table identity_graph.follows add column notification_at timestamptz;
+create function identity_graph.follow_notification_stamp() returns trigger language plpgsql set search_path='' as $
+begin
+ if TG_OP='INSERT' then new.notification_at:=clock_timestamp();
+ elsif new.state is distinct from old.state then new.notification_at:=clock_timestamp();
+ else new.notification_at:=old.notification_at; end if;
+ return new;
+end $;
+revoke all on function identity_graph.follow_notification_stamp() from public,anon,authenticated;
+create trigger follow_notification_stamp before insert or update on identity_graph.follows for each row execute function identity_graph.follow_notification_stamp();
 create table identity_publishing.notification_reads (
  recipient_id uuid not null references public.identity_profiles(owner_id) on delete cascade,
  event_key text not null,
@@ -25,7 +35,20 @@ language sql stable security definer set search_path='' as $$
  and identity_publishing.post_visible(p.id) and identity_publishing.repost_original_visible(p.id,c.user_id)
  and identity_graph.approved(c.user_id) and not identity_graph.blocked(auth.uid(),c.user_id)
  and (parent.id is null or (identity_graph.approved(parent.user_id) and not identity_graph.blocked(auth.uid(),parent.user_id)))
-$$;
+ union all
+ select 'repost:'||r.post_id::text||':'||r.user_id::text,r.created_at,'repost'::text,r.post_id,r.user_id
+ from identity_publishing.reposts r join identity_publishing.posts p on p.id=r.post_id
+ join public.identity_profiles i on i.owner_id=r.user_id
+ where p.owner_id=auth.uid() and r.user_id<>auth.uid()
+ and identity_publishing.post_visible(p.id) and identity_publishing.repost_original_visible(p.id,r.user_id)
+ and not identity_graph.blocked(auth.uid(),r.user_id)
+ and (i.visibility='beta' or exists(select 1 from identity_graph.follows f where f.follower=auth.uid() and f.target=r.user_id and f.state='accepted'))
+ union all
+ select 'follow:'||f.follower::text||':'||f.state,f.notification_at,case when f.state='pending' then 'follow_request' else 'follow' end,null::uuid,f.follower
+ from identity_graph.follows f
+ where f.target=auth.uid() and f.notification_at is not null and public.beta_is_onboarded()
+ and identity_graph.approved(f.follower) and not identity_graph.blocked(auth.uid(),f.follower)
+$;
 revoke all on function identity_publishing.notification_events() from public,anon,authenticated;
 create function public.identity_notification_feed(p_before timestamptz default null,p_before_key text default null,p_limit integer default 30)
 returns table(event_key text,event_at timestamptz,kind text,post_id uuid,actor_username text,actor_display_name text,is_read boolean)
