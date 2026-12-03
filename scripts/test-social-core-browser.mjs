@@ -67,7 +67,13 @@ const privatePost = 'ASPEKT · privater Kontrollbeitrag';
 const readerPost = 'ASPEKT · sichtbarer Communitybeitrag';
 const comment = 'Browser-Kommentar von Konto B';
 const quote = 'Browser-Zitat von Konto B';
-const refresh = page => button(page, 'Aktualisieren').click();
+async function refresh(page) {
+  const update = button(page, 'Aktualisieren');
+  const response = page.waitForResponse(r => r.url() === url + '/rest/v1/rpc/identity_social_feed');
+  await update.click();
+  assert.ok((await response).ok());
+  await expect(update).toBeEnabled();
+}
 const composer = page => button(page, /^Was bewegt dich gerade\?/).click();
 const chooseVisibility = (page, name) => page.getByRole('radio', { name }).click();
 
@@ -186,8 +192,10 @@ try {
   await expect(text(b, authorPost)).toHaveCount(2);
   await button(a, 'ASPEKT Saved · Meine Sammlung').click();
   await expect(text(a, 'Noch keine sichtbaren gespeicherten Beiträge.')).toBeVisible();
+  const collection = text(b, 'Deine Sammlung').locator('..');
+  await button(collection, 'Lesezeichen entfernen').click();
+  await expect(text(collection, 'Noch keine sichtbaren gespeicherten Beiträge.')).toBeVisible();
   await button(b, 'Sammlung ausblenden').click();
-  await button(target, 'Lesezeichen entfernen').click();
   await expect(button(target, 'Privat speichern')).toBeVisible();
   await button(target, 'Privat speichern').click();
   console.log('PASS: Like und Rücknahme, Kommentar, Zitat-Repost und private Sammlung');
