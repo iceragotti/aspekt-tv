@@ -1,12 +1,12 @@
 begin;
 alter table identity_graph.follows add column notification_at timestamptz;
-create function identity_graph.follow_notification_stamp() returns trigger language plpgsql set search_path='' as $
+create function identity_graph.follow_notification_stamp() returns trigger language plpgsql set search_path='' as $notify$
 begin
  if TG_OP='INSERT' then new.notification_at:=clock_timestamp();
  elsif new.state is distinct from old.state then new.notification_at:=clock_timestamp();
  else new.notification_at:=old.notification_at; end if;
  return new;
-end $;
+end $notify$;
 revoke all on function identity_graph.follow_notification_stamp() from public,anon,authenticated;
 create trigger follow_notification_stamp before insert or update on identity_graph.follows for each row execute function identity_graph.follow_notification_stamp();
 create table identity_publishing.notification_reads (
@@ -48,7 +48,7 @@ language sql stable security definer set search_path='' as $$
  from identity_graph.follows f
  where f.target=auth.uid() and f.notification_at is not null and public.beta_is_onboarded()
  and identity_graph.approved(f.follower) and not identity_graph.blocked(auth.uid(),f.follower)
-$;
+$$;
 revoke all on function identity_publishing.notification_events() from public,anon,authenticated;
 create function public.identity_notification_feed(p_before timestamptz default null,p_before_key text default null,p_limit integer default 30)
 returns table(event_key text,event_at timestamptz,kind text,post_id uuid,actor_username text,actor_display_name text,is_read boolean)
