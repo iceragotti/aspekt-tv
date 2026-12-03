@@ -119,12 +119,15 @@ jobs:
           mkdir -p "$test_project/supabase/functions"
           cp -r supabase/functions/video-playback supabase/functions/aspekt-live-token "$test_project/supabase/functions/"
           printf 'VIDEO_PUBLIC_DELIVERY_ENABLED=true\nASPEKT_DISPOSABLE_LOCAL_CI=true\nASPEKT_LOCAL_LIVEKIT_ENABLED=true\n' > "$test_project/playback.env"
+          livekit_bridge=$(docker network inspect supabase_network_identity-profile-ci --format '{{(index .IPAM.Config 0).Gateway}}')
+          test -n "$livekit_bridge"
+          printf 'ASPEKT_LOCAL_LIVEKIT_CONTROL_URL=http://%s:7880\n' "$livekit_bridge" >> "$test_project/playback.env"
           (cd "$test_project"; exec supabase functions serve --no-verify-jwt --env-file playback.env) > "$RUNNER_TEMP/social-edge.log" 2>&1 &
           edge_pid=$!
           curl --retry 3 -fsSL https://github.com/livekit/livekit/releases/download/v1.13.11/livekit_1.13.11_linux_amd64.tar.gz \
             | tar xz -C "$RUNNER_TEMP" livekit-server
           printf 'rtc:\n  enable_loopback_candidate: true\n  use_external_ip: false\n' > "$RUNNER_TEMP/livekit.yaml"
-          "$RUNNER_TEMP/livekit-server" --dev --config "$RUNNER_TEMP/livekit.yaml" --bind 127.0.0.1 --node-ip 127.0.0.1 > "$RUNNER_TEMP/social-livekit.log" 2>&1 &
+          "$RUNNER_TEMP/livekit-server" --dev --config "$RUNNER_TEMP/livekit.yaml" --bind 127.0.0.1 --bind "$livekit_bridge" --node-ip 127.0.0.1 > "$RUNNER_TEMP/social-livekit.log" 2>&1 &
           livekit_pid=$!
           trap 'kill "$edge_pid" "$livekit_pid" 2>/dev/null || true' EXIT
           EXPO_PUBLIC_ASPEKT_LOCAL_LIVEKIT=true EXPO_PUBLIC_SOCIAL_BETA=true EXPO_PUBLIC_TRUST_STAGING=false EXPO_PUBLIC_VIDEO_STAGING=true \

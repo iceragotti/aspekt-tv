@@ -250,7 +250,7 @@ try {
   const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
   assert.equal(claims.sub, reader.id);
   assert.deepEqual(claims.video, {
-    room: 'aspekt-beta-rehearsal', roomJoin: true, canSubscribe: true, canPublish: false, canPublishData: false,
+    room: 'aspekt-beta-rehearsal', roomJoin: true, canSubscribe: true, canPublish: false, canPublishData: false, canUpdateOwnMetadata: true,
   });
   await expect(text(b, 'Mit dem Livestream verbunden.')).toBeVisible({ timeout: 15000 });
   await expect.poll(() => b.getByLabel('Livebild').evaluate(video => video.videoWidth), { timeout: 15000 }).toBeGreaterThan(0);
@@ -261,6 +261,41 @@ try {
   await expect.poll(() => b.locator('section[aria-label="ASPEKT Live-Player"] audio').evaluate(audio => audio.currentTime),
     { timeout: 15000 }).toBeGreaterThan(0);
   console.log('PASS: local LiveKit playback delivers picture and sound to an approved ASPEKT viewer');
+
+  const moderatorJoin = a.waitForResponse(r => r.url() === tokenUrl);
+  await button(a, 'Livestream ansehen').click();
+  const moderatorResponse = await moderatorJoin;
+  assert.ok(moderatorResponse.ok());
+  await expect(text(a, 'Mit dem Livestream verbunden.')).toBeVisible();
+  const viewerAuth = await joinResponse.request().headerValue('authorization');
+  const moderatorAuth = await moderatorResponse.request().headerValue('authorization');
+  async function tryInvite(authorization) {
+    return fetch(tokenUrl, {
+      method: 'POST',
+      headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'invite', identity: reader.id }),
+    });
+  }
+  assert.equal((await tryInvite(viewerAuth)).status, 403);
+  assert.equal((await tryInvite(moderatorAuth)).status, 409);
+  await expect(button(b, 'Mikrofon einschalten')).toHaveCount(0);
+  await button(b, 'Hand heben').click();
+  await expect(button(b, 'Hand senken')).toBeVisible();
+  await button(a, 'Ans Mikrofon einladen').click();
+  await expect(text(b, 'Du bist ans Mikrofon eingeladen.')).toBeVisible();
+  const listening = a.locator('section[aria-label="ASPEKT Live-Player"] audio');
+  await expect(listening).toHaveCount(1);
+  await button(b, 'Mikrofon einschalten').click();
+  await expect(button(b, 'Mikrofon ausschalten')).toBeVisible();
+  await expect(listening).toHaveCount(2);
+  if (await button(a, 'Ton aktivieren').isVisible()) await button(a, 'Ton aktivieren').click();
+  await expect.poll(() => listening.evaluateAll(tracks => tracks.length === 2
+    && tracks.every(audio => audio.currentTime > 0))).toBe(true);
+  await button(a, 'Freigabe entziehen').click();
+  await expect(button(b, 'Hand heben')).toBeVisible();
+  await expect(button(b, 'Mikrofon einschalten')).toHaveCount(0);
+  await expect(listening).toHaveCount(1);
+  console.log('PASS: ASPEKT hand raise, moderator invitation, guest microphone consent and revocation');
 
   await b.getByLabel('Chatnachricht').fill(liveMessage);
   const sent = b.waitForResponse(r => r.url() === url + '/rest/v1/rpc/aspekt_live_chat_send');

@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, type RemoteTrack } from 'livekit-client';
 import { supabase } from '../lib/supabase';
+import LiveKitStage from './LiveKitStage.web';
 
 export default function LiveKitViewer() {
   const room = useRef<Room | null>(null);
   const media = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'idle' | 'connecting' | 'watching' | 'error'>('idle');
+  const [stage, setStage] = useState<{ room: Room; moderator: boolean } | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
 
   useEffect(() => () => {
@@ -50,11 +52,12 @@ export default function LiveKitViewer() {
       for (const track of attached.keys()) detach(track);
       if (room.current === player) {
         room.current = null;
+        setStage(null);
         setState('idle');
       }
     });
     try {
-      const result = await supabase.functions.invoke<{ url: string; token: string }>('aspekt-live-token');
+      const result = await supabase.functions.invoke<{ url: string; token: string; moderator: boolean }>('aspekt-live-token', { body: { action: 'join' } });
       if (room.current !== player) return;
       if (result.error || result.data?.url !== 'ws://127.0.0.1:7880' || !result.data.token) {
         throw new Error('Live access unavailable');
@@ -64,6 +67,7 @@ export default function LiveKitViewer() {
         await player.disconnect();
         return;
       }
+      setStage({ room: player, moderator: result.data.moderator === true });
       setState('watching');
     } catch {
       if (room.current === player) {
@@ -87,6 +91,7 @@ export default function LiveKitViewer() {
       </> : (
         <button onClick={() => void watch()} disabled={state === 'connecting'}>Livestream ansehen</button>
       )}
+      {stage && <LiveKitStage room={stage.room} moderator={stage.moderator} />}
       <p role="status" style={{ color: '#e4e4e7' }}>
         {state === 'watching' ? 'Mit dem Livestream verbunden.'
           : state === 'connecting' ? 'Verbindung wird aufgebaut …'

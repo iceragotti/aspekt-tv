@@ -84,3 +84,32 @@ Der erste vollständige Durchlauf mit dem direkten Player war erfolgreich.
 Das Testkonto empfing dekodiertes Video und abspielbares Audio, während der
 Zuschauerchat weiterlief. Nach dem Verlassen verschwand die Videospur aus der
 Ansicht. [Browsertest](https://github.com/iceragotti/aspekt-tv/actions/runs/47165918639)
+
+## Sprecherbühne im lokalen ASPEKT-Player
+
+Beim Beitritt startet jedes ASPEKT-Konto als Zuschauer. „Hand heben“ setzt
+ein flüchtiges Attribut am eigenen LiveKit-Teilnehmer. Moderatoren sehen
+die verbundenen Wortmeldungen und können eine Einladung aussprechen.
+Der Server prüft Beta-Zugang und Moderationsrecht bei jeder Änderung.
+Für eine Einladung prüft er zusätzlich, ob die Wortmeldung noch vorliegt
+und das Konto für den Moderator sichtbar ist.
+
+Eine Einladung erlaubt ausschließlich das Senden der Mikrofonspur und
+schaltet das Mikrofon nicht automatisch ein. Der Gast startet es über
+„Mikrofon einschalten“. „Freigabe entziehen“ nimmt das Senderecht am
+LiveKit-Server zurück. Der Player räumt auch die lokale Spur auf.
+Wortmeldungen gehören zur laufenden Raumverbindung und werden beim
+Verlassen nicht gespeichert.
+
+Für den lokalen CI-Test erreicht die Edge Function die Room-Service-API
+über die private Docker-Bridge. Die Option
+`ASPEKT_LOCAL_LIVEKIT_CONTROL_URL` akzeptiert ausschließlich lokale oder
+private IPv4-Adressen auf Port 7880. Der Zuschauerplayer verbindet sich
+weiterhin über Loopback. Die Rollen werden erst im laufenden Raum geändert.
+Das beim Eintritt ausgegebene Zuschauertoken erhält keine Senderechte.
+
+Der Browsertest deckt den Ablauf mit synthetischem Audio und getrennten
+ASPEKT-Konten ab. Er prüft zusätzlich die Ablehnung einer Freigabe durch
+Zuschauer und einer Einladung ohne Wortmeldung. Für den Einsatz in LiveKit
+Cloud sind ein separater serverseitiger Schlüssel und ein Test im
+bestätigten Staging erforderlich.
