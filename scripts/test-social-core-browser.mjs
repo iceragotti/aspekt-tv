@@ -101,7 +101,12 @@ async function publishText(page, body, visibility) {
 
 async function network(page, account) {
   await button(page, 'Mein Konto').click();
-  await page.getByLabel('Benutzername suchen').fill(account.username);
+  await expect(page.getByText(/^\d+ Follower · \d+ Gefolgt$/)).toBeVisible();
+  const search = page.getByLabel('Benutzername suchen');
+  await search.click();
+  await search.pressSequentially(account.username);
+  await expect(search).toHaveValue(account.username);
+  await expect(button(page, 'Suchen')).toBeEnabled();
   await button(page, 'Suchen').click();
 }
 
