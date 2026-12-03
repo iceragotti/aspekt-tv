@@ -365,7 +365,7 @@ try {
     },
     body: JSON.stringify({ p_posts: [debatePostId] }),
   });
-  assert.ok(blockedDebate.ok());
+  assert.ok(blockedDebate.ok, `Debate visibility returned HTTP ${blockedDebate.status}`);
   assert.deepEqual(await blockedDebate.json(), []);
   await expect(button(b, 'Bild anzeigen')).toHaveCount(0);
   await expect(button(b, 'Video anzeigen')).toHaveCount(0);
