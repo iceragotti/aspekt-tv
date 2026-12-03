@@ -300,6 +300,7 @@ export default function App() {
       ? initial.directChannelLinks.press
       : '',
   };
+  const [socialFeedRevision,setSocialFeedRevision] = useState(0);
   const [socialOwner,setSocialOwner] = useState<string|null>(null);
   const [notificationRequest,setNotificationRequest]=useState(0);
   const [notificationUnread,setNotificationUnread]=useState<number|null>(null);
@@ -1124,7 +1125,7 @@ export default function App() {
           </TouchableOpacity>
           <View style={styles.topActions}>
             {privateVideoEnabled&&socialOwner&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Benachrichtigungen öffnen" onPress={()=>{setTab('ASPEKT NEXT');setNotificationRequest(v=>v+1);}} style={{minHeight:44,justifyContent:'center',paddingHorizontal:10}}><Text style={{color:'#ff9ab0',fontSize:18}}>🔔{tab==='ASPEKT NEXT'&&notificationUnread!==null&&notificationUnread>0?' '+notificationUnread:''}</Text></TouchableOpacity>}
-            <IdentityCenter onOwnerChange={setSocialOwner} showPosts={tab !== 'ASPEKT NEXT'} />
+            <IdentityCenter onOwnerChange={setSocialOwner} feedRevision={socialFeedRevision} onSocialChanged={()=>setSocialFeedRevision(v=>v+1)} showPosts={tab !== 'ASPEKT NEXT'} />
             {tab !== 'ASPEKT NEXT' && <>
             {supporterPreviewEnabled && (
               <View style={styles.supporterHeaderBadge}>
@@ -1215,7 +1216,7 @@ export default function App() {
                 <Text style={{ color: '#c9c4cc', fontSize: 16, lineHeight: 24 }}>Deine Stimme. Deine Perspektive. Deine Freiheit.</Text>
               </View>
               <Text style={{ color: '#ffffff', fontSize: 20, fontWeight: '800' }}>Conscious Feed</Text>
-              {privateVideoEnabled && socialOwner ? <IdentityPostComposer key={socialOwner} ownerId={socialOwner} notificationRequest={notificationRequest} onUnreadChange={setNotificationUnread}/> : <View style={{ backgroundColor: '#17171d', borderRadius: 18, padding: 20, gap: 12 }}>
+              {privateVideoEnabled && socialOwner ? <IdentityPostComposer key={socialOwner} ownerId={socialOwner} feedRevision={socialFeedRevision} notificationRequest={notificationRequest} onUnreadChange={setNotificationUnread}/> : <View style={{ backgroundColor: '#17171d', borderRadius: 18, padding: 20, gap: 12 }}>
                 <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '700' }}>Deine Community</Text>
                 <Text style={{ color: '#c9c4cc', lineHeight: 22 }}>Der neue Community-Feed wird mit echten ASPEKT-ID-Konten verbunden. Die bisherige Vorschau wird hier nicht angezeigt.</Text>
                 <Text style={{ color: '#ff7195', lineHeight: 22 }}>Dein Konto erreichst du über ASPEKT ID / Mein Konto oben.</Text>

@@ -7,7 +7,7 @@ import {privateVideoEnabled} from '../lib/privateVideo';
 
 type Draft={username:string;display_name:string;biography:string;visibility:'private'|'beta'};
 const empty:Draft={username:'',display_name:'',biography:'',visibility:'private'};
-export default function IdentityProfileEditor({ownerId}:{ownerId:string}){
+export default function IdentityProfileEditor({ownerId,onChanged}:{ownerId:string;onChanged?:()=>void}){
  const [draft,setDraft]=useState<Draft>(empty);
  const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
  const [avatar,setAvatar]=useState<string|null>(null);
@@ -46,7 +46,7 @@ export default function IdentityProfileEditor({ownerId}:{ownerId:string}){
    if(gateError||approved!==true||!active.current)throw Error('gate');
    const {error}=await supabase.from('identity_profiles').upsert({...draft,display_name:draft.display_name.trim()},{onConflict:'owner_id'});
    if(error){if(error.code==='23505'){if(active.current)setNotice('Benutzername nicht verfügbar.');return;}throw error;}
-   if(active.current){setExists(true);setNotice('Profil gespeichert.');}
+   if(active.current){setExists(true);setNotice('Profil gespeichert.');onChanged?.();}
   }catch{if(active.current)setNotice('Profil konnte nicht gespeichert werden.');}
   finally{saving.current=false;if(active.current)setBusy(false);}
  }

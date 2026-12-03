@@ -5,7 +5,7 @@ import {privateVideoEnabled} from '../lib/privateVideo';
 
 type Person={owner_id:string;username:string;display_name?:string;visibility?:string;relationship?:string};
 type Action='follow'|'unfollow'|'accept'|'reject'|'block'|'unblock';
-export default function IdentitySocialGraph({ownerId}:{ownerId:string}){
+export default function IdentitySocialGraph({ownerId,onChanged}:{ownerId:string;onChanged?:()=>void}){
  const [query,setQuery]=useState('');
  const [results,setResults]=useState<Person[]>([]);
  const [requests,setRequests]=useState<Person[]>([]);
@@ -41,6 +41,7 @@ export default function IdentitySocialGraph({ownerId}:{ownerId:string}){
    if(person&&action){
     const response=await supabase.rpc('identity_graph_action',{p_target:person.owner_id,p_action:action});
     if(response.error)throw response.error;
+    if(active.current)onChanged?.();
    }
    await refresh(term);
    if(active.current&&person)setNotice('Netzwerk aktualisiert.');

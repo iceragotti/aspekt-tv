@@ -20,7 +20,7 @@ function recoveryRedirect():string|null{
 
 type LegalDocument={id:string;kind:string;version:string;body:string;published_at:string};
 const legalLabels:Record<string,string>={terms:'AGB',privacy:'Datenschutz',community:'Community-Regeln',imprint:'Impressum'};
-export default function IdentityCenter({onOwnerChange,showPosts=true}:{onOwnerChange?:(owner:string|null)=>void;showPosts?:boolean}={}){
+export default function IdentityCenter({onOwnerChange,showPosts=true,feedRevision=0,onSocialChanged}:{onOwnerChange?:(owner:string|null)=>void;showPosts?:boolean;feedRevision?:number;onSocialChanged?:()=>void}={}){
  const [open,setOpen]=useState(false);
  const [mode,setMode]=useState<'login'|'register'|'legal'|'forgot'|'recovery'>('login');
  const [email,setEmail]=useState('');
@@ -155,9 +155,9 @@ export default function IdentityCenter({onOwnerChange,showPosts=true}:{onOwnerCh
        <Text style={s.text}>Die E-Mail-Bestätigung ersetzt keine Beta-Zugangsfreigabe.</Text>
        {privateVideoEnabled&&ownerId&&<IdentityPremiumCenter key={'premium-'+ownerId} ownerId={ownerId}/>}
        {privateVideoEnabled&&ownerId&&<IdentityVerificationControl key={'verification-control-'+ownerId} ownerId={ownerId}/>}
-       {privateVideoEnabled&&ownerId&&<IdentityProfileEditor key={ownerId} ownerId={ownerId}/>}
-       {privateVideoEnabled&&ownerId&&<IdentitySocialGraph key={'graph-'+ownerId} ownerId={ownerId}/>}
-       {showPosts&&privateVideoEnabled&&ownerId&&<IdentityPostComposer key={'posts-'+ownerId} ownerId={ownerId}/>}
+       {privateVideoEnabled&&ownerId&&<IdentityProfileEditor key={ownerId} ownerId={ownerId} onChanged={onSocialChanged}/>}
+       {privateVideoEnabled&&ownerId&&<IdentitySocialGraph key={'graph-'+ownerId} ownerId={ownerId} onChanged={onSocialChanged}/>}
+       {showPosts&&privateVideoEnabled&&ownerId&&<IdentityPostComposer key={'posts-'+ownerId} ownerId={ownerId} feedRevision={feedRevision}/>}
        {action('Abmelden',()=>void logout(),busy)}
       </>:<>
        <TextInput accessibilityLabel="E-Mail" placeholder="E-Mail" placeholderTextColor="#a1a1aa" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>

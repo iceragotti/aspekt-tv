@@ -1,7 +1,7 @@
 name: ASPEKT Social Core quality
 on:
   push:
-    branches: [feature/social-core-1]
+    branches: [feature/social-core-1, feature/social-core-2]
   workflow_dispatch:
 permissions:
   contents: read
