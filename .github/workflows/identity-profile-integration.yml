@@ -20,6 +20,7 @@ on:
       - 'scripts/test-social-core-browser.mjs'
       - 'src/**'
       - 'App.tsx'
+      - 'index.ts'
       - 'supabase/functions/video-playback/**'
       - 'scripts/image-worker.mjs'
       - 'scripts/validate-post-image.mjs'
@@ -119,7 +120,7 @@ jobs:
           printf 'VIDEO_PUBLIC_DELIVERY_ENABLED=true\nASPEKT_DISPOSABLE_LOCAL_CI=true\n' > "$test_project/playback.env"
           (cd "$test_project"; exec supabase functions serve video-playback --no-verify-jwt --env-file playback.env) > "$RUNNER_TEMP/social-edge.log" 2>&1 &
           edge_pid=$!
-          EXPO_PUBLIC_TRUST_STAGING=false EXPO_PUBLIC_VIDEO_STAGING=true \
+          EXPO_PUBLIC_SOCIAL_BETA=true EXPO_PUBLIC_TRUST_STAGING=false EXPO_PUBLIC_VIDEO_STAGING=true \
             EXPO_PUBLIC_SUPABASE_URL="$API_URL" EXPO_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
             npx --no-install expo export --platform web --output-dir "$RUNNER_TEMP/social-web"
           python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/social-web" > "$RUNNER_TEMP/social-web.log" 2>&1 &

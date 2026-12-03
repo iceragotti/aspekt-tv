@@ -80,6 +80,7 @@ const chooseVisibility = (page, name) => page.getByRole('radio', { name }).click
 async function login(account) {
   const page = await browser.newPage();
   await page.goto(app);
+  await expect(page.getByRole('heading', { name: 'ASPEKT Social' })).toBeVisible();
   await button(page, 'ASPEKT ID').click();
   await page.getByLabel('E-Mail', { exact: true }).fill(account.email);
   await page.getByLabel('Passwort', { exact: true }).fill(password);
