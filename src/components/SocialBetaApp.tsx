@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import AspektLive from './AspektLive';
 import IdentityCenter from './IdentityCenter';
 import IdentityPostComposer from './IdentityPostComposer';
 import NativeAuthCallbackBridge from '../lib/NativeAuthCallbackBridge';
@@ -10,6 +11,7 @@ import { privateVideoEnabled } from '../lib/privateVideo';
 const { colors } = aspectTheme;
 
 export default function SocialBetaApp() {
+  const [showLive, setShowLive] = useState(false);
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [feedRevision, setFeedRevision] = useState(0);
 
@@ -31,7 +33,14 @@ export default function SocialBetaApp() {
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
-          {privateVideoEnabled && ownerId ? (
+          {privateVideoEnabled && (
+            <Pressable accessibilityRole="button" onPress={() => setShowLive(value => !value)} style={styles.navigation}>
+              <Text style={styles.text}>{showLive ? 'Zum Feed' : 'ASPEKT Live öffnen'}</Text>
+            </Pressable>
+          )}
+          {showLive && privateVideoEnabled ? (
+            <AspektLive key={ownerId ?? 'guest'} ownerId={ownerId} />
+          ) : privateVideoEnabled && ownerId ? (
             <IdentityPostComposer key={ownerId} ownerId={ownerId} feedRevision={feedRevision} />
           ) : (
             <View style={styles.panel}>
@@ -66,7 +75,8 @@ const styles = StyleSheet.create({
   brand: { color: colors.textPrimary, fontSize: 24, fontWeight: '800' },
   accent: { color: colors.accentText },
   scroll: { paddingHorizontal: 16, paddingBottom: 32, alignItems: 'center' },
-  content: { width: '100%', maxWidth: 720 },
+  content: { width: '100%', maxWidth: 720, gap: 12 },
+  navigation: { alignSelf: 'flex-start', padding: 12, minHeight: 44, borderRadius: 10, backgroundColor: colors.accentSoft },
   panel: {
     gap: 8,
     backgroundColor: '#17171d',

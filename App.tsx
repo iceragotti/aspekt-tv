@@ -12,6 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import AspektLive from './src/components/AspektLive';
 import SocialChatModal from './src/components/SocialChatModal';
 import { ConsciousFeedBar } from './src/consciousFeed';
 import { aspectTheme } from './src/aspectTheme';
@@ -1334,7 +1335,7 @@ export default function App() {
             </>
           )}
 
-          {tab === 'Live TV' && (
+          {tab === 'Live TV' && (privateVideoEnabled ? <AspektLive key={socialOwner ?? 'guest'} ownerId={socialOwner} /> : (
             <View style={styles.liveLayout}>
               <View style={styles.playerPlaceholder}>
                 <View style={styles.livePill}><Text style={styles.badgeText}>● LIVE</Text></View>
@@ -1351,7 +1352,7 @@ export default function App() {
                 ))}
               </View>
             </View>
-          )}
+          ))}
 
           {tab === 'ASPEKT PULSE' && (
             <>

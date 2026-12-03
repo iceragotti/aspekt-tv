@@ -41,6 +41,7 @@ async function seed(label, visibility) {
 
 const author = await seed('author', 'private');
 const reader = await seed('reader', 'beta');
+sql(`insert into public.trust_staff(user_id) values ('${author.id}');`);
 const videoId = randomUUID();
 const asset = videoId + '/' + randomUUID() + '.mp4';
 const videoTitle = 'Freigegebenes Browsertestvideo';
@@ -207,6 +208,22 @@ try {
   await expect(button(target, 'Privat speichern')).toBeVisible();
   await button(target, 'Privat speichern').click();
   console.log('PASS: Like und Rücknahme, Kommentar, Zitat-Repost und private Sammlung');
+
+  const liveMessage = 'Nachricht im Zuschauerchat';
+  await button(a, 'ASPEKT Live öffnen').click();
+  await button(b, 'ASPEKT Live öffnen').click();
+  await expect(text(a, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
+  await expect(text(b, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
+  await b.getByLabel('Chatnachricht').fill(liveMessage);
+  await button(b, 'Nachricht senden').click();
+  await expect(text(a, liveMessage)).toBeVisible();
+  await expect(text(b, liveMessage)).toBeVisible();
+  await expect(button(b, 'Nachricht entfernen')).toHaveCount(0);
+  await button(a, 'Nachricht entfernen').click();
+  await expect(text(b, liveMessage)).toHaveCount(0);
+  await button(a, 'Zum Feed').click();
+  await button(b, 'Zum Feed').click();
+  console.log('PASS: Zuschauerchat in Echtzeit und Moderation in zwei Browser-Sitzungen');
 
   await network(a, reader);
   await button(a, 'Blockieren').click();
