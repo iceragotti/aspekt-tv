@@ -88,8 +88,10 @@ jobs:
         run: docker exec -i supabase_db_identity-profile-ci psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/tests/identity_social_core_2.sql
       - name: Real local Storage API tests
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y -qq ffmpeg
+          fi
           ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=64x64 -frames:v 1 -threads 1 "$RUNNER_TEMP/avatar.jpg"
           cd "$RUNNER_TEMP/identity-profile-ci"
           supabase status -o env > "$RUNNER_TEMP/profile-local.env"
