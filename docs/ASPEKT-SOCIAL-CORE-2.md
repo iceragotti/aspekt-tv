@@ -49,3 +49,31 @@ Ausgangsbranch ist `feature/social-core-1` auf Commit
   Widerruf, Medien ohne Text, alte Bearbeitungs-RPCs und anonyme Zugriffe.
 - `scripts/test-identity-publishing-integration.mjs` prüft zusätzlich den
   Foto-ohne-Text-Ablauf und die Feed-Filter über die echten Supabase-APIs.
+
+## Browser-Abnahme am 3. Dezember 2026
+
+Der reproduzierbare Test `scripts/test-social-core-browser.mjs` meldet zwei
+Testkonten in getrennten Chromium-Sitzungen an. App, Supabase, Speicher und
+Video-Edge-Function laufen während des CI-Jobs auf Loopback. Der Test legt ein
+bereits geprüftes Video als Fixture für die Auswahl im Editor an.
+
+| Ablauf | Beobachtung |
+| --- | --- |
+| Text und Feed | Drei Textbeiträge mit unterschiedlichen Sichtbarkeiten wurden veröffentlicht. Eine ausstehende Folgeanfrage reicht für **Gefolgt** nicht aus. Nach Bestätigung erscheint der Follower-Beitrag, der private Beitrag bleibt für das andere Konto verborgen. |
+| Foto | Dateiauswahl und Upload eines JPEGs, Veröffentlichung ohne Text nach der Serverprüfung und Anzeige des dekodierten Bildes im zweiten Konto waren erfolgreich. |
+| Video | Das eigene freigegebene Video ließ sich auswählen, ohne Text als Beitrag veröffentlichen und im zweiten Konto abspielen. |
+| Interaktionen | Like und Rücknahme, Kommentar, Zitat-Repost sowie Speichern und Entfernen in der geöffneten Sammlung wurden über die Oberfläche geprüft. Die Sammlung des anderen Kontos blieb leer. |
+| Blockierung | Nach der Blockierung verschwanden fremde Beiträge in beiden Richtungen. Im zweiten Konto verschwanden die betroffenen Bild- und Videozugänge, das gespeicherte Original und der Zitat-Repost. |
+
+Zwei beim Browser-Test gefundene Fehler sind behoben. Die ausgewählte
+Feed-Ansicht und die Auswahlfelder im Editor geben ihren Zustand per ARIA an
+assistive Technik weiter. Die Videoauswahl verwendet eine eigene
+`identity_social_video_options()`-RPC mit Beta- und Eigentümerprüfung. Die
+bestehenden Zugriffsbeschränkungen für die allgemeine Videobibliothek bleiben
+wirksam.
+
+Der Abnahmelauf prüft die Weboberfläche. Native iOS- und Android-Oberflächen
+sowie der Upload in das Creator Studio waren nicht Teil dieses Durchlaufs.
+
+[Browser-, SQL- und Storage-Lauf](https://github.com/iceragotti/aspekt-tv/actions/runs/47070555945) ·
+[Qualitätslauf](https://github.com/iceragotti/aspekt-tv/actions/runs/47070555949)
