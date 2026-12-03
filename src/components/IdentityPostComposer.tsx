@@ -14,7 +14,7 @@ type SavedRow={post_id:string;owner_id:string;username:string;display_name:strin
 type RepostRow={post_id:string;reposter_id:string;reposter_username:string;reposter_display_name:string;quote_body:string;reposted_at:string;original_username:string;original_display_name:string;original_body:string;original_published_at:string};
 type CommentRow={id:string;parent_id:string|null;username:string|null;display_name:string|null;body:string;created_at:string;owned_by_me:boolean;edited_at:string|null;is_deleted:boolean};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
-export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+export default function IdentityPostComposer({ownerId,notificationRequest=0,onUnreadChange}:{ownerId:string;notificationRequest?:number;onUnreadChange?:(count:number|null)=>void}){
  const [notifications,setNotifications]=useState<NotificationRow[]>([]);
  const [notificationOpen,setNotificationOpen]=useState(false);
  const [notificationMore,setNotificationMore]=useState(false);
@@ -301,6 +301,9 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   }catch{if(active.current){setReady(false);setMine([]);setFeed([]);setMore(false);setNotice(committed?'Änderung gespeichert. Ansicht konnte nicht aktualisiert werden.':'Aktion derzeit nicht verfügbar. Bitte Beta-Freigabe und Verbindung prüfen.');}}
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
+ useEffect(()=>{onUnreadChange?.(unread);},[unread,onUnreadChange]);
+ useEffect(()=>{if(notificationRequest>0&&ready&&!lock.current)void notificationAction('open');},[notificationRequest,ready]);
+ useEffect(()=>{if(!ready)return;const timer=setInterval(()=>{if(!lock.current)void readUnread();},30000);return()=>clearInterval(timer);},[ready,ownerId]);
  useEffect(()=>{active.current=true;void run('refresh');return()=>{active.current=false;};},[ownerId]);
  const button=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.button,(busy||disabled)&&s.disabled]}><Text style={s.text}>{label}</Text></Pressable>;
  const secondary=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.secondary,(busy||disabled)&&s.disabled]}><Text style={s.secondaryText}>{label}</Text></Pressable>;
