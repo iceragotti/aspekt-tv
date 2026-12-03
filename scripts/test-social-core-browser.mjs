@@ -119,6 +119,8 @@ try {
   await expect(button(b, 'Anfrage zurückziehen')).toBeVisible();
   await button(b, 'Schließen / als Gast weiter').click();
   await tab(b, 'Gefolgt').click();
+  await expect(tab(b, 'Gefolgt')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(b, 'Für dich')).toHaveAttribute('aria-selected', 'false');
   await expect(b.getByText(/Noch keine sichtbaren Beiträge von Profilen/)).toBeVisible();
 
   await button(a, 'Mein Konto').click();

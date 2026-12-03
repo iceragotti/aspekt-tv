@@ -393,14 +393,14 @@ export default function IdentityPostComposer({ownerId,notificationRequest=0,onUn
   <TextInput accessibilityLabel="Beitragstext" placeholder="Was möchtest du teilen?" placeholderTextColor="#a1a1aa" multiline maxLength={5000} editable={!busy&&ready} value={body} onChangeText={setBody} style={s.input}/>
   <Text style={s.hint}>{body.length} / 5000 Zeichen</Text>
   <Text style={s.text}>Sichtbarkeit</Text>
-  {options.map(o=><Pressable key={o.value} accessibilityRole="radio" accessibilityState={{checked:visibility===o.value,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>setVisibility(o.value)} style={[s.choice,visibility===o.value&&s.selected]}><Text style={s.text}>{visibility===o.value?'● ':'○ '}{o.label}</Text></Pressable>)}
+  {options.map(o=><Pressable key={o.value} accessibilityRole="radio" aria-checked={visibility===o.value} disabled={busy||!ready} onPress={()=>setVisibility(o.value)} style={[s.choice,visibility===o.value&&s.selected]}><Text style={s.text}>{visibility===o.value?'● ':'○ '}{o.label}</Text></Pressable>)}
   {preview&&<Image accessibilityLabel="Lokale Bildvorschau" source={{uri:preview}} resizeMode="contain" style={{width:'100%',height:220}}/>}
   {button('JPEG auswählen und privat hochladen',()=>void uploadImage(),!ready||imageSaved||Boolean(editing&&mine.find(p=>p.id===editing&&(p.has_image||p.state==='published'))))}
   <Text style={s.hint}>JPEG bis 5 MB · ein Bild pro Entwurf · keine öffentliche Bildfreigabe vor Serverprüfung.</Text>
   {secondary(videoOptions?'Videoauswahl schließen':'Eigenes freigegebenes Video auswählen',()=>videoOptions?setVideoOptions(null):void loadVideoOptions(),!ready)}
   {videoOptions&&<View style={s.group}>
    {!videoOptions.length&&<Text style={s.hint}>Im Creator Studio freigegebene und veröffentlichte Videos erscheinen hier.</Text>}
-   {videoOptions.map(v=><Pressable key={v.id} accessibilityRole="radio" accessibilityState={{checked:videoId===v.id}} disabled={busy} onPress={()=>{setVideoId(v.id);setVideoOptions(null);}} style={[s.choice,videoId===v.id&&s.selected]}><Text style={s.text}>{v.title}</Text></Pressable>)}
+   {videoOptions.map(v=><Pressable key={v.id} accessibilityRole="radio" aria-checked={videoId===v.id} disabled={busy} onPress={()=>{setVideoId(v.id);setVideoOptions(null);}} style={[s.choice,videoId===v.id&&s.selected]}><Text style={s.text}>{v.title}</Text></Pressable>)}
   </View>}
   {videoId&&<View style={s.item}><Text style={s.hint}>Video angehängt. Es bleibt auch im Videokatalog verfügbar.</Text>{secondary('Video entfernen',()=>setVideoId(null))}</View>}
   {imageSaved&&!mine.find(p=>p.id===editing)?.has_image&&<Text style={s.hint}>Für einen Beitrag ohne Text zuerst die Bildprüfung abwarten und dann aktualisieren.</Text>}
@@ -418,7 +418,7 @@ export default function IdentityPostComposer({ownerId,notificationRequest=0,onUn
   </View>)}
   <View style={s.feedHeading}><Text style={s.title}>Beiträge</Text>{secondary('Aktualisieren',()=>void run('refresh'))}</View>
   <View style={s.actions} accessibilityRole="tablist">
-   {feedModes.map(tab=><Pressable key={tab.value} accessibilityRole="tab" accessibilityState={{selected:mode===tab.value,disabled:busy}} disabled={busy} onPress={()=>{if(mode!==tab.value)void run('refresh',undefined,tab.value);}} style={[s.choice,mode===tab.value&&s.selected]}><Text style={s.text}>{tab.label}</Text></Pressable>)}
+   {feedModes.map(tab=><Pressable key={tab.value} accessibilityRole="tab" aria-selected={mode===tab.value} disabled={busy} onPress={()=>{if(mode!==tab.value)void run('refresh',undefined,tab.value);}} style={[s.choice,mode===tab.value&&s.selected]}><Text style={s.text}>{tab.label}</Text></Pressable>)}
   </View>
   {secondary(repostFeedOpen?'Reposts ausblenden':'Reposts und Zitate entdecken',()=>{if(repostFeedOpen){clearMedia();setRepostFeedOpen(false);setRepostFeed([]);setRepostFeedMore(false);}else void loadRepostFeed();},!ready)}
   {feedIsCurrent&&repostFeedOpen&&<View style={s.group}>
