@@ -25,6 +25,8 @@ insert into public.video_review(id,owner_id,object_path,validated_at,state,proce
  ('73000000-0000-4000-8000-000000000021','73000000-0000-4000-8000-000000000002',
   '73000000-0000-4000-8000-000000000002/video.mp4',now(),'approved',
   '73000000-0000-4000-8000-000000000021/73000000-0000-4000-8000-000000000022.mp4');
+insert into public.video_metadata(review_id,owner_id,title,kind) values
+ ('73000000-0000-4000-8000-000000000021','73000000-0000-4000-8000-000000000002','Own released video','video');
 insert into public.video_publications(review_id,published_by) values
  ('73000000-0000-4000-8000-000000000021','73000000-0000-4000-8000-000000000001');
 
@@ -35,6 +37,7 @@ select public.identity_bookmark_set('73000000-0000-4000-8000-000000000011',true)
 do $test$
 declare first_row record; second_row record;
 begin
+ if exists(select 1 from public.identity_social_video_options()) then raise exception 'Another owner video exposed'; end if;
  if (select array_agg(body order by body) from public.identity_social_feed('for_you'))
     is distinct from array['Discovery','Followers'] then raise exception 'Discovery visibility'; end if;
  if (select array_agg(body) from public.identity_social_feed('following'))
@@ -69,6 +72,9 @@ select public.identity_social_post_save('73000000-0000-4000-8000-000000000015','
 do $test$
 declare video_post uuid; video constant uuid:='73000000-0000-4000-8000-000000000021';
 begin
+ if not exists(select 1 from public.identity_social_video_options() where id=video and title='Own released video') then
+  raise exception 'Owner cannot select an approved released video';
+ end if;
  video_post:=public.identity_social_post_save(null,'','beta',true,video);
  perform public.identity_post_save(video_post,'Updated','beta',true);
  if not exists(select 1 from public.identity_social_post_details(array[video_post]) where video_id=video) then
@@ -108,7 +114,8 @@ do $test$ begin
  if has_function_privilege(current_user,'public.identity_social_feed(text,timestamp with time zone,uuid,integer)','EXECUTE')
  or has_function_privilege(current_user,'public.identity_social_post_details(uuid[])','EXECUTE')
  or has_function_privilege(current_user,'public.identity_social_post_save(uuid,text,text,boolean,uuid)','EXECUTE')
- or has_function_privilege(current_user,'public.identity_social_post_mine()','EXECUTE') then
+ or has_function_privilege(current_user,'public.identity_social_post_mine()','EXECUTE')
+ or has_function_privilege(current_user,'public.identity_social_video_options()','EXECUTE') then
   raise exception 'Anonymous Social Core RPC access';
  end if;
 end $test$;

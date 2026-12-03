@@ -4,7 +4,6 @@ import * as DocumentPicker from 'expo-document-picker';
 import {File} from 'expo-file-system';
 import {supabase} from '../lib/supabase';
 import {privateVideoEnabled} from '../lib/privateVideo';
-import {myVideoLibrary,type VideoEntry} from '../lib/videoPlatform';
 import PublicVideo from './PublicVideo';
 
 type Visibility='private'|'followers'|'beta';
@@ -14,6 +13,7 @@ const feedModes:{value:FeedMode;label:string}[]=[
  {value:'following',label:'Gefolgt'},
 ];
 const pageSize=30;
+type VideoOption={id:string;title:string};
 type PostDetails={
  id:string;badge:string|null;has_image:boolean;video_id:string|null;
  like_count:number;liked_by_me:boolean;comment_count:number;
@@ -67,7 +67,7 @@ export default function IdentityPostComposer({ownerId,notificationRequest=0,onUn
  const [mode,setMode]=useState<FeedMode>('for_you');
  const [details,setDetails]=useState<Record<string,PostDetails>>({});
  const [videoId,setVideoId]=useState<string|null>(null);
- const [videoOptions,setVideoOptions]=useState<VideoEntry[]|null>(null);
+ const [videoOptions,setVideoOptions]=useState<VideoOption[]|null>(null);
  const [openVideo,setOpenVideo]=useState<{postId:string;videoId:string}|null>(null);
  const [mediaContext,setMediaContext]=useState('');
  const [more,setMore]=useState(false);
@@ -154,9 +154,10 @@ export default function IdentityPostComposer({ownerId,notificationRequest=0,onUn
   lock.current=true;setBusy(true);setNotice('');
   try{
    await authorize();
-   const videos=await myVideoLibrary();
+   const result=await supabase.rpc('identity_social_video_options');
+   if(result.error||!Array.isArray(result.data))throw Error('videos');
    await authorize();
-   setVideoOptions(videos.filter(v=>v.status==='approved'&&v.published));
+   setVideoOptions(result.data);
   }catch{if(active.current)setNotice('Videobibliothek derzeit nicht verfügbar.');}
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
