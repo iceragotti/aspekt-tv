@@ -8,11 +8,18 @@ import {privateVideoEnabled} from '../lib/privateVideo';
 type Visibility='private'|'followers'|'beta';
 type Post={id:string;body:string;visibility:Visibility;state:'draft'|'published';published_at:string|null};
 type FeedPost={id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string};
+type NotificationRow={event_key:string;event_at:string;kind:string;post_id:string|null;actor_username:string;actor_display_name:string;is_read:boolean};
+const notificationLabels:Record<string,string>={like:'Gefällt dein Beitrag',comment:'Hat deinen Beitrag kommentiert',reply:'Hat dir geantwortet',repost:'Hat deinen Beitrag weiterverbreitet',follow:'Folgt dir',follow_request:'Möchte dir folgen'};
 type SavedRow={post_id:string;owner_id:string;username:string;display_name:string;body:string;published_at:string;saved_at:string};
 type RepostRow={post_id:string;reposter_id:string;reposter_username:string;reposter_display_name:string;quote_body:string;reposted_at:string;original_username:string;original_display_name:string;original_body:string;original_published_at:string};
 type CommentRow={id:string;parent_id:string|null;username:string|null;display_name:string|null;body:string;created_at:string;owned_by_me:boolean;edited_at:string|null;is_deleted:boolean};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
 export default function IdentityPostComposer({ownerId}:{ownerId:string}){
+ const [notifications,setNotifications]=useState<NotificationRow[]>([]);
+ const [notificationOpen,setNotificationOpen]=useState(false);
+ const [notificationMore,setNotificationMore]=useState(false);
+ const [unread,setUnread]=useState<number|null>(null);
+ const [onlyUnread,setOnlyUnread]=useState(false);
  const [saved,setSaved]=useState<Record<string,boolean>>({});
  const [savedRows,setSavedRows]=useState<SavedRow[]>([]);
  const [savedOpen,setSavedOpen]=useState(false);
@@ -56,6 +63,20 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   if(user.error||user.data.user?.id!==ownerId)throw Error('account');
   const gate=await supabase.rpc('beta_is_onboarded');
   if(gate.error||gate.data!==true||!active.current)throw Error('gate');
+ }
+ async function readUnread(){
+  try{const r=await supabase.rpc('identity_notification_unread');await authorize();if(active.current)setUnread(!r.error&&Number.isSafeInteger(r.data)&&r.data>=0?r.data:null);}catch{if(active.current)setUnread(null);}
+ }
+ async function notificationAction(action:'open'|'more'|'read',target?:NotificationRow){
+  if(lock.current||!ready)return;
+  lock.current=true;setBusy(true);setNotice('');
+  try{await authorize();if(action==='read'&&target){const result=await supabase.rpc('identity_notification_read',{p_key:target.event_key,p_at:target.event_at});if(result.error)throw result.error;}
+   const last=action==='more'?notifications[notifications.length-1]:null;
+   const r=await supabase.rpc('identity_notification_feed',{p_before:last?.event_at??null,p_before_key:last?.event_key??null,p_limit:30});if(r.error||!Array.isArray(r.data))throw Error('notifications');await authorize();
+   if(active.current){const rows:NotificationRow[]=r.data;setNotifications(old=>last?[...old,...rows.filter(x=>!old.some(y=>y.event_key===x.event_key&&y.event_at===x.event_at))]:rows);setNotificationMore(rows.length===30);setNotificationOpen(true);}
+   await readUnread();
+  }catch{if(active.current){setNotifications([]);setNotificationOpen(false);setNotificationMore(false);setUnread(null);setNotice('Benachrichtigungen derzeit nicht verfügbar.');}}
+  finally{lock.current=false;if(active.current)setBusy(false);}
  }
  async function loadFeedImage(id:string){
   if(lock.current||!ready)return;
@@ -208,6 +229,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  async function refresh(){
   setRepostFeed([]);setRepostFeedOpen(false);setRepostFeedMore(false);
   setSaved({});setSavedRows([]);setSavedOpen(false);setSavedMore(false);
+  setNotifications([]);setNotificationOpen(false);setNotificationMore(false);setUnread(null);
   setBadges({});
   setCommentCounts({});
   setDiscussion(null);setComments([]);setCommentText('');setReplyTo(null);setEditComment(null);setDeleteComment(null);setCommentMore(false);
@@ -218,7 +240,7 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
   const [m,f]=await Promise.all([supabase.rpc('identity_post_mine'),supabase.rpc('identity_post_feed',{p_limit:30})]);
   if(m.error||f.error)throw Error('load');
   if(active.current){setMine(m.data??[]);setFeed(f.data??[]);setMore((f.data??[]).length===30);setReady(true);}
-  await Promise.all([readSaved(f.data??[]),readLikes(f.data??[]),readReposts(f.data??[]),readCommentCounts(f.data??[]),readBadges(f.data??[]),readImageAvailability(f.data??[])]);
+  await Promise.all([readUnread(),readSaved(f.data??[]),readLikes(f.data??[]),readReposts(f.data??[]),readCommentCounts(f.data??[]),readBadges(f.data??[]),readImageAvailability(f.data??[])]);
  }
  function reset(){setPreview(null);setImageSaved(false);setBody('');setVisibility('private');setEditing(null);setDeleting(null);}
  async function uploadImage(){
@@ -281,6 +303,10 @@ export default function IdentityPostComposer({ownerId}:{ownerId:string}){
  const button=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.button,(busy||disabled)&&s.disabled]}><Text style={s.text}>{label}</Text></Pressable>;
  const secondary=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.secondary,(busy||disabled)&&s.disabled]}><Text style={s.secondaryText}>{label}</Text></Pressable>;
  return <View style={s.group}>
+  <View style={s.composerCard}>
+   <Pressable accessibilityRole="button" accessibilityState={{expanded:notificationOpen}} disabled={busy||!ready} onPress={()=>{if(notificationOpen){setNotificationOpen(false);setNotifications([]);setNotificationMore(false);}else void notificationAction('open');}} style={s.composerTrigger}><Text style={s.author}>🔔 Benachrichtigungen</Text>{unread!==null&&unread>0&&<Text style={s.plus}>{unread}</Text>}</Pressable>
+   {notificationOpen&&<View style={s.group}><Text style={s.hint}>Deine persönlichen Community-Aktivitäten</Text><View style={s.actions}>{secondary('Aktualisieren',()=>void notificationAction('open'))}{secondary(onlyUnread?'Alle anzeigen':'Nur ungelesene',()=>setOnlyUnread(v=>!v))}</View>{notifications.filter(n=>!onlyUnread||!n.is_read).map(n=><View key={n.event_key+':'+n.event_at} style={[s.item,!n.is_read&&s.selected]}><Text style={s.author}>{n.actor_display_name} · @{n.actor_username}</Text><Text style={s.text}>{notificationLabels[n.kind]??'Community-Aktivität'}</Text><Text style={s.hint}>{new Date(n.event_at).toLocaleString('de-AT')} · {n.is_read?'Gelesen':'Ungelesen'}</Text>{!n.is_read&&secondary('Als gelesen markieren',()=>void notificationAction('read',n))}</View>)}{!notifications.filter(n=>!onlyUnread||!n.is_read).length&&<Text style={s.hint}>Keine Aktivitäten in dieser Ansicht.</Text>}{notificationMore&&button('Weitere Aktivitäten laden',()=>void notificationAction('more'))}</View>}
+  </View>
   <View style={s.composerCard}>
   <Pressable accessibilityRole="button" accessibilityState={{expanded:composerOpen}} disabled={busy} onPress={()=>setComposerOpen(v=>!v)} style={s.composerTrigger}><Text style={s.author}>{composerOpen?'Beitragseditor einklappen':'Was bewegt dich gerade?'}</Text><Text style={s.plus}>{composerOpen?'−':'+'}</Text></Pressable>
   {composerOpen&&<View style={s.group}>
