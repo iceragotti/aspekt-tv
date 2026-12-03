@@ -132,3 +132,15 @@ Löschen des Beitrags wird auch die Verknüpfung entfernt. Ein privater
 Beitrag oder Entwurf kann beim Anlegen nicht ausgewählt werden.
 Die Verknüpfung zeigt keine Aufzeichnung und startet den Medienserver
 nicht. Start und Ende der OBS-Übertragung bleiben beim Gastgeber.
+
+## Geschenk-Vorschau
+
+Für eine eigenständige Web-Vorschau am Projektstart
+`EXPO_PUBLIC_ASPEKT_GIFT_PREVIEW=true` setzen. Mit
+`EXPO_PUBLIC_ASPEKT_GIFT_TEST=true` erscheint das Testgeschenk stattdessen
+unter dem Player im regulären ASPEKT-Livebereich.
+
+Die Vorschau in zwei Tabs desselben Browserprofils mit identischer URL öffnen.
+In einem Tab **Geschenk senden** und dann **Testgeschenk senden** wählen. Die
+Einblendung erscheint in beiden Tabs. Der Test synchronisiert nur Tabs desselben
+Browserprofils und derselben Origin. Die 5,00 € sind ein Beispielpreis.
