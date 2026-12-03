@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import LiveStreamPlayer from './LiveStreamPlayer';
+import LiveDebate from './LiveDebate';
 import { supabase } from '../lib/supabase';
 
 type Message = { id: number; author_name: string; body: string };
@@ -81,6 +82,7 @@ export default function AspektLive({ ownerId }: { ownerId: string | null }) {
   return (
     <View style={styles.panel}>
       <Text accessibilityRole="header" style={styles.title}>ASPEKT Live</Text>
+      {allowed && ownerId && <LiveDebate key={ownerId} ownerId={ownerId} staff={staff} />}
       {allowed && <LiveStreamPlayer />}
       <Text accessibilityRole="header" style={styles.title}>Zuschauerchat</Text>
       {!ownerId ? <Text style={styles.text}>Melde dich für den Chat mit deiner ASPEKT ID an.</Text>

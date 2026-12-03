@@ -5,6 +5,7 @@ import {File} from 'expo-file-system';
 import {supabase} from '../lib/supabase';
 import {privateVideoEnabled} from '../lib/privateVideo';
 import PublicVideo from './PublicVideo';
+import { DebateCard, type Debate } from './LiveDebate';
 
 type Visibility='private'|'followers'|'beta';
 type FeedMode='for_you'|'following';
@@ -15,7 +16,7 @@ const feedModes:{value:FeedMode;label:string}[]=[
 const pageSize=30;
 type VideoOption={id:string;title:string};
 type PostDetails={
- id:string;badge:string|null;has_image:boolean;video_id:string|null;
+ id:string;badge:string|null;has_image:boolean;video_id:string|null;debate?:Debate;
  like_count:number;liked_by_me:boolean;comment_count:number;
  repost_count:number;reposted_by_me:boolean;saved:boolean;
 };
@@ -27,7 +28,7 @@ type SavedRow={post_id:string;owner_id:string;username:string;display_name:strin
 type RepostRow={post_id:string;reposter_id:string;reposter_username:string;reposter_display_name:string;quote_body:string;reposted_at:string;original_username:string;original_display_name:string;original_body:string;original_published_at:string};
 type CommentRow={id:string;parent_id:string|null;username:string|null;display_name:string|null;body:string;created_at:string;owned_by_me:boolean;edited_at:string|null;is_deleted:boolean};
 const options:{value:Visibility;label:string}[]=[{value:'private',label:'Nur ich'},{value:'followers',label:'Bestätigte Follower'},{value:'beta',label:'Beta-Community'}];
-export default function IdentityPostComposer({ownerId,notificationRequest=0,onUnreadChange,feedRevision=0}:{ownerId:string;notificationRequest?:number;onUnreadChange?:(count:number|null)=>void;feedRevision?:number}){
+export default function IdentityPostComposer({ownerId,notificationRequest=0,onUnreadChange,feedRevision=0,onOpenLive}:{ownerId:string;onOpenLive?:()=>void;notificationRequest?:number;onUnreadChange?:(count:number|null)=>void;feedRevision?:number}){
  const [notificationPost,setNotificationPost]=useState<FeedPost|null>(null);
  const [notificationPrefs,setNotificationPrefs]=useState<{reactions:boolean;discussions:boolean;community:boolean}|null>(null);
  const [prefsOpen,setPrefsOpen]=useState(false);
@@ -134,14 +135,19 @@ export default function IdentityPostComposer({ownerId,notificationRequest=0,onUn
  }
  async function readDetails(ids:string[]){
   if(!ids.length)return;
-  const r=await supabase.rpc('identity_social_post_details',{p_posts:ids});
+  const [r,sessionDebates]=await Promise.all([
+   supabase.rpc('identity_social_post_details',{p_posts:ids}),
+   supabase.rpc('aspekt_live_debates',{p_posts:ids}),
+  ]);
   if(r.error||!Array.isArray(r.data))throw Error('details');
   await authorize();
   const rows:PostDetails[]=r.data;
+  const debates:Debate[]=!sessionDebates.error&&Array.isArray(sessionDebates.data)?sessionDebates.data:[];
+  const byPost=new Map(debates.map(debate=>[debate.post_id,debate]));
   if(active.current)setDetails(old=>{
    const next={...old};
    for(const id of ids)delete next[id];
-   for(const row of rows)next[row.id]=row;
+   for(const row of rows)next[row.id]={...row,debate:byPost.get(row.id)};
    return next;
   });
  }
@@ -431,7 +437,7 @@ export default function IdentityPostComposer({ownerId,notificationRequest=0,onUn
   </View>}
   {secondary(savedOpen?'Sammlung ausblenden':'ASPEKT Saved · Meine Sammlung',()=>{if(savedOpen){clearMedia();setSavedOpen(false);setSavedRows([]);setSavedMore(false);}else void loadSaved();},!ready)}
   {feedIsCurrent&&savedOpen&&<View style={s.group}><Text style={s.title}>Deine Sammlung</Text><Text style={s.hint}>Nur für dich sichtbar.</Text>{secondary('Sammlung aktualisieren',()=>void loadSaved())}{savedRows.map(p=><View key={p.post_id} style={s.feedCard}><Text style={s.author}>{p.display_name}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text><Text style={s.postBody}>{p.body}</Text>{renderMedia(p.post_id,'saved',Boolean(p.body.trim()))}{secondary('Lesezeichen entfernen',()=>void changeSaved(p.post_id,false))}</View>)}{!savedRows.length&&<Text style={s.hint}>Noch keine sichtbaren gespeicherten Beiträge.</Text>}{savedMore&&button('Weitere gespeicherte Beiträge',()=>void loadSaved(true))}</View>}
-  {feedIsCurrent&&feed.map(p=><View key={p.id} style={s.feedCard}><View style={s.authorRow}><View style={s.monogram}><Text style={s.monogramText}>{p.display_name.trim().slice(0,2).toUpperCase()}</Text></View><View style={{flex:1,gap:3}}><Text style={s.author}>{p.display_name}{details[p.id]?.badge&&<Text accessibilityLabel={details[p.id]?.badge==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:details[p.id]?.badge==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text></View></View><Text style={s.postBody}>{p.body}</Text>{renderMedia(p.id,'feed',Boolean(p.body.trim()))}<View style={s.actions}>{typeof details[p.id]?.saved==='boolean'&&<Pressable accessibilityRole="button" accessibilityState={{selected:details[p.id].saved,disabled:busy||!ready}} accessibilityLabel={details[p.id].saved?'Lesezeichen entfernen':'Privat speichern'} disabled={busy||!ready} onPress={()=>void changeSaved(p.id,!details[p.id].saved)} style={s.actionButton}><Text style={{color:details[p.id].saved?'#ff6688':'#e4b5c3',fontSize:20}}>{details[p.id].saved?'▣':'▯'}</Text><Text style={s.secondaryText}>{details[p.id].saved?'Gespeichert':'Speichern'}</Text></Pressable>}{details[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={details[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:details[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:details[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{details[p.id].liked_by_me?'♥':'♡'}{details[p.id].like_count>0?' '+details[p.id].like_count:''}</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel={discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+((details[p.id]?.comment_count??0)>0?', '+(details[p.id]?.comment_count??0):'')} accessibilityState={{expanded:discussion===p.id,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');}} style={[s.actionButton,(busy||!ready)&&s.disabled]}><Text style={s.actionGlyph}>▢</Text><Text style={s.secondaryText}>{discussion===p.id?'Schließen':'Kommentare'}{(details[p.id]?.comment_count??0)>0?' '+(details[p.id]?.comment_count??0):''}</Text></Pressable>{details[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel="Repost-Optionen" accessibilityState={{expanded:quotePost===p.id,selected:details[p.id].reposted_by_me}} disabled={busy||!ready} onPress={()=>{setQuotePost(quotePost===p.id?null:p.id);setQuote('');}} style={s.actionButton}><Text style={{color:details[p.id].reposted_by_me?'#ff6688':'#e4b5c3',fontSize:22}}>↻</Text><Text style={s.secondaryText}>Repost{details[p.id].repost_count>0?' '+details[p.id].repost_count:''}</Text></Pressable>}</View>
+  {feedIsCurrent&&feed.map(p=><View key={p.id} style={s.feedCard}><View style={s.authorRow}><View style={s.monogram}><Text style={s.monogramText}>{p.display_name.trim().slice(0,2).toUpperCase()}</Text></View><View style={{flex:1,gap:3}}><Text style={s.author}>{p.display_name}{details[p.id]?.badge&&<Text accessibilityLabel={details[p.id]?.badge==='person'?'Bestätigte Identität':'Bestätigte Organisation'} style={{color:details[p.id]?.badge==='person'?'#3897ff':'#eab308',fontWeight:'700'}}> ✓</Text>}</Text><Text style={s.hint}>@{p.username} · {new Date(p.published_at).toLocaleString('de-AT')}</Text></View></View><Text style={s.postBody}>{p.body}</Text><DebateCard debate={details[p.id]?.debate} onOpenLive={onOpenLive}/>{renderMedia(p.id,'feed',Boolean(p.body.trim()))}<View style={s.actions}>{typeof details[p.id]?.saved==='boolean'&&<Pressable accessibilityRole="button" accessibilityState={{selected:details[p.id].saved,disabled:busy||!ready}} accessibilityLabel={details[p.id].saved?'Lesezeichen entfernen':'Privat speichern'} disabled={busy||!ready} onPress={()=>void changeSaved(p.id,!details[p.id].saved)} style={s.actionButton}><Text style={{color:details[p.id].saved?'#ff6688':'#e4b5c3',fontSize:20}}>{details[p.id].saved?'▣':'▯'}</Text><Text style={s.secondaryText}>{details[p.id].saved?'Gespeichert':'Speichern'}</Text></Pressable>}{details[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel={details[p.id].liked_by_me?'Like zurücknehmen':'Gefällt mir'} accessibilityState={{selected:details[p.id].liked_by_me,disabled:busy}} disabled={busy||!ready} onPress={()=>void toggleLike(p.id)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12}}><Text style={{color:details[p.id].liked_by_me?'#ff6688':'#fff',fontSize:22}}>{details[p.id].liked_by_me?'♥':'♡'}{details[p.id].like_count>0?' '+details[p.id].like_count:''}</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel={discussion===p.id?'Diskussion schließen':'Kommentare öffnen'+((details[p.id]?.comment_count??0)>0?', '+(details[p.id]?.comment_count??0):'')} accessibilityState={{expanded:discussion===p.id,disabled:busy||!ready}} disabled={busy||!ready} onPress={()=>{if(discussion===p.id){setDiscussion(null);setComments([]);setCommentText('');}else void discussionAction(p.id,'open');}} style={[s.actionButton,(busy||!ready)&&s.disabled]}><Text style={s.actionGlyph}>▢</Text><Text style={s.secondaryText}>{discussion===p.id?'Schließen':'Kommentare'}{(details[p.id]?.comment_count??0)>0?' '+(details[p.id]?.comment_count??0):''}</Text></Pressable>{details[p.id]&&<Pressable accessibilityRole="button" accessibilityLabel="Repost-Optionen" accessibilityState={{expanded:quotePost===p.id,selected:details[p.id].reposted_by_me}} disabled={busy||!ready} onPress={()=>{setQuotePost(quotePost===p.id?null:p.id);setQuote('');}} style={s.actionButton}><Text style={{color:details[p.id].reposted_by_me?'#ff6688':'#e4b5c3',fontSize:22}}>↻</Text><Text style={s.secondaryText}>Repost{details[p.id].repost_count>0?' '+details[p.id].repost_count:''}</Text></Pressable>}</View>
   {quotePost===p.id&&details[p.id]&&<View style={s.group}>
    {details[p.id].reposted_by_me?button('Repost entfernen',()=>void changeRepost(p.id,true,'')):button('Beitrag weiterverbreiten',()=>void changeRepost(p.id,false,''))}
    <TextInput accessibilityLabel="Eigene Meinung zum Beitrag" placeholder="Mit eigener Meinung zitieren" placeholderTextColor="#a1a1aa" multiline maxLength={2000} editable={!busy} value={quote} onChangeText={setQuote} style={s.input}/>

@@ -213,8 +213,24 @@ try {
   console.log('PASS: Like und Rücknahme, Kommentar, Zitat-Repost und private Sammlung');
 
   const liveMessage = 'Nachricht im Zuschauerchat';
+  const debateQuestion = 'Welche Themen soll ASPEKT live besprechen?';
+  const debateSummary = 'Die Community wünscht sich eine Sendung zur lokalen Kultur.';
   await button(a, 'ASPEKT Live öffnen').click();
-  await button(b, 'ASPEKT Live öffnen').click();
+  await button(a, 'Beitrag zur Livesendung auswählen').click();
+  await expect(a.getByRole('radio', { name: privatePost, exact: true })).toHaveCount(0);
+  await a.getByRole('radio', { name: authorPost, exact: true }).click();
+  await a.getByLabel('Frage zur Livesendung').fill(debateQuestion);
+  const created = a.waitForResponse(r => r.url() === url + '/rest/v1/rpc/aspekt_live_debate_open');
+  await button(a, 'Livesendung verknüpfen').click();
+  const creation = await created;
+  assert.ok(creation.ok());
+  const debatePostId = creation.request().postDataJSON().p_post;
+  await expect(text(a, debateQuestion)).toBeVisible();
+  await refresh(b);
+  await expect(text(card(b, authorPost), debateQuestion)).toBeVisible();
+  await button(card(b, authorPost), 'Zur Livesendung').click();
+  await expect(text(b, debateQuestion)).toBeVisible();
+  await expect(button(b, 'Beitrag zur Livesendung auswählen')).toHaveCount(0);
   await expect(text(a, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
   await expect(text(b, 'Echtzeit verbunden')).toBeVisible({ timeout: 15000 });
   const tokenUrl = url + '/functions/v1/aspekt-live-token';
@@ -269,6 +285,16 @@ try {
   await expect(text(a, 'Mit dem Livestream verbunden.')).toBeVisible();
   const viewerAuth = await joinResponse.request().headerValue('authorization');
   const moderatorAuth = await moderatorResponse.request().headerValue('authorization');
+  const unauthorizedSummary = await fetch(url + '/rest/v1/rpc/aspekt_live_debate_finish', {
+    method: 'POST',
+    headers: {
+      apikey: process.env.SUPABASE_ANON_KEY,
+      Authorization: viewerAuth,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_post: debatePostId, p_summary: 'Unbefugt' }),
+  });
+  assert.equal(unauthorizedSummary.status, 403);
   async function tryInvite(authorization) {
     return fetch(tokenUrl, {
       method: 'POST',
@@ -310,9 +336,15 @@ try {
   await button(b, 'Livestream verlassen').click();
   await expect(b.getByLabel('Livebild')).toHaveCount(0);
   await host.close();
+  console.log('PASS: Zuschauerchat in Echtzeit und Moderation in zwei Browser-Sitzungen');
+  await a.getByLabel('Zusammenfassung zur Livesendung').fill(debateSummary);
+  await button(a, 'Sendung abschließen und Zusammenfassung veröffentlichen').click();
+  await expect(text(a, 'Zusammenfassung im Feed veröffentlicht.')).toBeVisible();
   await button(a, 'Zum Feed').click();
   await button(b, 'Zum Feed').click();
-  console.log('PASS: Zuschauerchat in Echtzeit und Moderation in zwei Browser-Sitzungen');
+  await expect(text(card(b, authorPost), debateSummary)).toBeVisible();
+  await expect(button(card(b, authorPost), 'Zur Livesendung')).toHaveCount(0);
+  console.log('PASS: live debate links to the original post and preserves its summary in the feed');
 
   await network(a, reader);
   await button(a, 'Blockieren').click();
@@ -324,6 +356,17 @@ try {
   await refresh(b);
   await expect(text(b, readerPost)).toBeVisible();
   await expect(text(b, authorPost)).toHaveCount(0);
+  const blockedDebate = await fetch(url + '/rest/v1/rpc/aspekt_live_debates', {
+    method: 'POST',
+    headers: {
+      apikey: process.env.SUPABASE_ANON_KEY,
+      Authorization: viewerAuth,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_posts: [debatePostId] }),
+  });
+  assert.ok(blockedDebate.ok());
+  assert.deepEqual(await blockedDebate.json(), []);
   await expect(button(b, 'Bild anzeigen')).toHaveCount(0);
   await expect(button(b, 'Video anzeigen')).toHaveCount(0);
   await button(b, 'ASPEKT Saved · Meine Sammlung').click();

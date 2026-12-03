@@ -1217,7 +1217,7 @@ export default function App() {
                 <Text style={{ color: '#c9c4cc', fontSize: 16, lineHeight: 24 }}>Deine Stimme. Deine Perspektive. Deine Freiheit.</Text>
               </View>
               <Text style={{ color: '#ffffff', fontSize: 20, fontWeight: '800' }}>Conscious Feed</Text>
-              {privateVideoEnabled && socialOwner ? <IdentityPostComposer key={socialOwner} ownerId={socialOwner} feedRevision={socialFeedRevision} notificationRequest={notificationRequest} onUnreadChange={setNotificationUnread}/> : <View style={{ backgroundColor: '#17171d', borderRadius: 18, padding: 20, gap: 12 }}>
+              {privateVideoEnabled && socialOwner ? <IdentityPostComposer key={socialOwner} ownerId={socialOwner} feedRevision={socialFeedRevision} onOpenLive={()=>setTab('Live TV')} notificationRequest={notificationRequest} onUnreadChange={setNotificationUnread}/> : <View style={{ backgroundColor: '#17171d', borderRadius: 18, padding: 20, gap: 12 }}>
                 <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '700' }}>Deine Community</Text>
                 <Text style={{ color: '#c9c4cc', lineHeight: 22 }}>Der neue Community-Feed wird mit echten ASPEKT-ID-Konten verbunden. Die bisherige Vorschau wird hier nicht angezeigt.</Text>
                 <Text style={{ color: '#ff7195', lineHeight: 22 }}>Dein Konto erreichst du über ASPEKT ID / Mein Konto oben.</Text>

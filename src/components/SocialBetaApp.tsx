@@ -41,7 +41,7 @@ export default function SocialBetaApp() {
           {showLive && privateVideoEnabled ? (
             <AspektLive key={ownerId ?? 'guest'} ownerId={ownerId} />
           ) : privateVideoEnabled && ownerId ? (
-            <IdentityPostComposer key={ownerId} ownerId={ownerId} feedRevision={feedRevision} />
+            <IdentityPostComposer key={ownerId} ownerId={ownerId} feedRevision={feedRevision} onOpenLive={() => setShowLive(true)} />
           ) : (
             <View style={styles.panel}>
               <Text accessibilityRole="header" style={styles.heading}>Geschlossene Beta</Text>

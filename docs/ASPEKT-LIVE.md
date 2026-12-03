@@ -113,3 +113,22 @@ ASPEKT-Konten ab. Er prüft zusätzlich die Ablehnung einer Freigabe durch
 Zuschauer und einer Einladung ohne Wortmeldung. Für den Einsatz in LiveKit
 Cloud sind ein separater serverseitiger Schlüssel und ein Test im
 bestätigten Staging erforderlich.
+
+## Leitfrage und Zusammenfassung am Feed-Beitrag
+
+Ein Moderator wählt unter ASPEKT Live einen eigenen veröffentlichten
+Textbeitrag für bestätigte Follower oder die Beta-Community und gibt eine
+Leitfrage ein. Der Feed zeigt die Frage am Beitrag und verlinkt auf die
+Livesendung. Weitere Fragen lassen sich in der bestehenden Diskussion
+einreichen.
+
+Beim Abschluss veröffentlicht der Moderator eine kurze Zusammenfassung.
+Sie bleibt am ursprünglichen Beitrag. Der Link zur laufenden Sendung
+verschwindet. Es kann jeweils eine Sendung für die Beta geöffnet sein.
+
+Frage und Zusammenfassung übernehmen serverseitig die aktuelle
+Sichtbarkeit des Beitrags einschließlich Benutzerblockierungen. Beim
+Löschen des Beitrags wird auch die Verknüpfung entfernt. Ein privater
+Beitrag oder Entwurf kann beim Anlegen nicht ausgewählt werden.
+Die Verknüpfung zeigt keine Aufzeichnung und startet den Medienserver
+nicht. Start und Ende der OBS-Übertragung bleiben beim Gastgeber.
