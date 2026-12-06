@@ -18,6 +18,8 @@ import { aspectTheme } from './src/aspectTheme';
 import { FREEDOM_PRINCIPLES, FREEDOM_POLICY_VERSION } from './src/domain/freedom';
 import TrustCenter from './src/components/TrustCenter';
 import VideoCenter from './src/components/VideoCenter';
+import LiveTV from './src/components/LiveTV';
+import LiveControlRoom from './src/components/LiveControlRoom';
 import NativeAuthCallbackBridge from './src/lib/NativeAuthCallbackBridge';
 
 type Role = 'Administrator' | 'Chefredaktion' | 'Ressortleiter' | 'Redakteur' | 'Reporter' | 'Creator';
@@ -1285,24 +1287,7 @@ export default function App() {
             </>
           )}
 
-          {tab === 'Live TV' && (
-            <View style={styles.liveLayout}>
-              <View style={styles.playerPlaceholder}>
-                <View style={styles.livePill}><Text style={styles.badgeText}>● LIVE</Text></View>
-                <Text style={styles.playerTitle}>ASPEKT LIVE</Text>
-                <Text style={styles.playerText}>Aktuelle Lage & Debatte</Text>
-              </View>
-              <View style={styles.liveAside}>
-                <Text style={styles.sectionTitle}>Jetzt auf Sendung</Text>
-                {['debatte.aktuell', 'Die Lage', 'Kurz erklärt'].map((item, index) => (
-                  <TouchableOpacity key={item} style={[styles.programRow, index === 0 && styles.programActive]}>
-                    <Text style={styles.programTime}>{index === 0 ? '18:00' : index === 1 ? '19:00' : '20:00'}</Text>
-                    <Text style={styles.programTitle}>{item}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          )}
+          {tab === 'Live TV' && <LiveTV />}
 
           {tab === 'ASPEKT PULSE' && (
             <>
@@ -2249,6 +2234,8 @@ export default function App() {
             </View>
           )}
 
+          {tab === 'Redaktion' && <LiveControlRoom />}
+
           {tab === 'Redaktion' && (
             !loggedIn ? (
               <View style={styles.cmsLocked}>
@@ -2828,16 +2815,6 @@ const styles = StyleSheet.create({
   debateBlock: { backgroundColor: '#7F1D1D', borderRadius: 12, padding: 18, gap: 6 },
   debateTitle: { color: '#FFF', fontSize: 21, fontWeight: '900' },
   debateMeta: { color: '#FECACA', fontSize: 12 },
-  liveLayout: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  playerPlaceholder: { flexGrow: 1, minWidth: 300, width: '68%', height: 390, backgroundColor: 'rgba(255, 255, 255, 0.05)', borderColor: 'rgba(255, 255, 255, 0.12)', borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  livePill: { backgroundColor: 'rgba(225, 29, 72, 0.22)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 6, marginBottom: 12 },
-  playerTitle: { color: '#FFF', fontSize: 30, fontWeight: '900' },
-  playerText: { color: '#A1A1AA', fontSize: 14, marginTop: 5 },
-  liveAside: { flexGrow: 1, minWidth: 220, backgroundColor: 'rgba(255, 255, 255, 0.04)', borderColor: 'rgba(255, 255, 255, 0.12)', borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
-  programRow: { flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 8, padding: 10 },
-  programActive: { backgroundColor: 'rgba(225, 29, 72, 0.18)', borderWidth: 1, borderColor: 'rgba(253, 164, 175, 0.32)' },
-  programTime: { color: '#FB7185', fontSize: 11, fontWeight: '900' },
-  programTitle: { color: '#FFF', fontSize: 13, fontWeight: '700' },
   safetyNotice: { backgroundColor: '#172554', borderColor: '#2563EB', borderWidth: 1, borderRadius: 10, padding: 12, gap: 4 },
   safetyTitle: { color: '#BFDBFE', fontSize: 14, fontWeight: '900' },
   bodyText: { color: '#A1A1AA', fontSize: 13, lineHeight: 19 },

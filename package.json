@@ -11,6 +11,7 @@
     "expo-secure-store": "^58.0.3",
     "expo-status-bar": "~58.0.5",
     "expo-video": "~58.0.14",
+    "hls.js": "^1.7.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -28,7 +29,7 @@
   },
   "private": true,
   "overrides": {
-    "cross-spawn": "7.1.0",
-    "minimatch": "11.0.1"
+    "cross-spawn": "7.1.2",
+    "minimatch": "11.0.10"
   }
 }
