@@ -16,7 +16,7 @@ export default function LivePlayer({ url, onUnavailable }: {
   }, [status, onUnavailable]);
 
   return <View style={styles.frame}>
-    <VideoView player={player} nativeControls contentFit="contain" style={styles.video} />
+    <VideoView player={player} nativeControls surfaceType="textureView" contentFit="contain" style={styles.video} />
   </View>;
 }
 

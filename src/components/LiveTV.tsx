@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { liveBroadcastQuery, muxStreamIsOnline, playbackUrl, type LiveBroadcast } from '../lib/liveBroadcast';
+import { publicSupabase } from '../lib/supabase';
+import LiveChat from './LiveChat';
 import LivePlayer from './LivePlayer';
 import { liveStyles as styles } from './liveStyles';
 
@@ -20,7 +22,7 @@ export default function LiveTV() {
       const timeout = setTimeout(() => controller.abort(), 8000);
       let failure: 'apiError' | 'providerError' = 'apiError';
       try {
-        const { data, error } = await liveBroadcastQuery().eq('active', true)
+        const { data, error } = await liveBroadcastQuery(publicSupabase).eq('active', true)
           .abortSignal(controller.signal).maybeSingle();
         if (error) throw error;
         clearTimeout(timeout);
@@ -53,6 +55,8 @@ export default function LiveTV() {
     };
   }, []);
 
+  const playing = !!broadcast && playingRevision === broadcast.revision && !unavailable;
+
   return <View style={styles.panel}>
     <Text style={styles.heading}>Live TV</Text>
     {request === 'loading' && <Text style={styles.text}>Live-Status wird geladen …</Text>}
@@ -70,7 +74,8 @@ export default function LiveTV() {
       {unavailable && <Text style={styles.text} accessibilityLiveRegion="polite">
         Der Livestream ist derzeit nicht verfügbar.
       </Text>}
-      {playingRevision === broadcast.revision && !unavailable
+      <LiveChat key={broadcast.revision} revision={broadcast.revision} playing={playing}>
+      {playing
         ? <LivePlayer key={broadcast.revision} url={playbackUrl(broadcast.playback_id)} onUnavailable={onUnavailable} />
         : <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={() => {
           setUnavailable(false);
@@ -78,6 +83,7 @@ export default function LiveTV() {
         }}>
           <Text style={styles.primaryText}>{unavailable ? 'Erneut versuchen' : 'Livestream ansehen'}</Text>
         </TouchableOpacity>}
+      </LiveChat>
     </>}
   </View>;
 }

@@ -9,9 +9,9 @@ export type LiveBroadcast = {
 
 export const playbackUrl = (id: string) => `https://stream.mux.com/${id}.m3u8`;
 
-export function liveBroadcastQuery() {
+export function liveBroadcastQuery(client = supabase) {
   if (!isSupabaseConfigured) throw new Error('Supabase is not configured');
-  return supabase.from('live_broadcast').select('title, playback_id, active, revision').eq('id', 1);
+  return client.from('live_broadcast').select('title, playback_id, active, revision').eq('id', 1);
 }
 
 export async function muxStreamIsOnline(id: string) {

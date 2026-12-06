@@ -2,7 +2,7 @@
 
 ## Supabase und Veröffentlichung
 
-1. Im Supabase-Projekt der Zielumgebung die Migration `20261206110000_live_broadcast.sql` anwenden. Sie legt eine leere Sendung, die Berechtigungen und die API an.
+1. Im Supabase-Projekt der Zielumgebung die Migration `20261206110000_live_broadcast.sql` anwenden. Sie legt eine leere Sendung, die Berechtigungen und die API an. Danach `20261206120000_live_chat.sql` für den Sendungs-Chat anwenden.
 2. Im Supabase-Dashboard unter **Authentication → Users** ein Redaktionskonto mit E-Mail und Passwort anlegen oder ein bestehendes Konto verwenden. Die Benutzer-ID in der Tabelle `public.live_producers` hinterlegen.
 
    ```sql
@@ -22,3 +22,7 @@
 5. In der Live-Regie **Livesendung beenden** und anschließend den Stream in OBS stoppen. Die App aktualisiert den Status automatisch. Das Beenden in der App nimmt den Player aus ASPEKT NEXT. OBS stoppt den Upload zu Mux. Eine öffentliche Mux Playback ID ist während einer Übertragung direkt beim Anbieter abspielbar.
 
 [Mux-Anleitung für Livestreams](https://www.mux.com/docs/guides/start-live-streaming)
+
+## Sendungs-Chat
+
+Der öffentliche Chat erscheint unter **Live TV** zusammen mit der freigegebenen Sendung. Gäste können lesen und mit einem bestehenden ASPEKT-Konto schreiben. Die Anzeige verwendet pro Sendung ein öffentliches Zuschauerpseudonym. Freigeschaltete Produzenten können unter **Live TV** Nachrichten löschen und einzelne Zuschauer für die laufende Sendung stummschalten. Beim Ende der Freigabe schließt der Chat. Die nächste Freigabe eröffnet einen neuen Chat. Die Direktnachrichten bleiben im bisherigen Chat erreichbar.

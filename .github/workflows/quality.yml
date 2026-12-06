@@ -94,6 +94,8 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/beta_onboarding_gate.sql
       - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206110000_live_broadcast.sql
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/live_broadcast.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206120000_live_chat.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/live_chat.sql
       - name: Record trust job evidence
         if: always()
         env:

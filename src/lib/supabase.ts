@@ -55,3 +55,9 @@ export const supabase = createClient(
   },
   },
 );
+
+export const publicSupabase = createClient(
+  isSupabaseConfigured ? supabaseUrl : fallbackSupabaseUrl,
+  isSupabaseConfigured ? supabaseAnonKey : fallbackSupabaseAnonKey,
+  { accessToken: async () => null },
+);
