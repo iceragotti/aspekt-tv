@@ -1,7 +1,7 @@
 name: ASPEKT NEXT quality
 on:
   push:
-    branches: [aspekt-next]
+    branches: [aspekt-next, release/aspekt-next-review]
   workflow_dispatch:
 concurrency:
   group: aspekt-next-quality-${{ github.ref }}
@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   app:
-    if: github.ref == 'refs/heads/aspekt-next'
+    if: github.ref == 'refs/heads/aspekt-next' || github.ref == 'refs/heads/release/aspekt-next-review'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -49,13 +49,13 @@ jobs:
           CI_COMMIT: ${{ github.sha }}
         run: |
           echo "### ASPEKT NEXT app – CI evidence" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Branch: aspekt-next" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $CI_COMMIT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/attempts/$CI_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Job state: $CI_JOB_STATUS" >> "$GITHUB_STEP_SUMMARY"
           echo "- This report is **not** a beta release approval." >> "$GITHUB_STEP_SUMMARY"
   trust:
-    if: github.ref == 'refs/heads/aspekt-next'
+    if: github.ref == 'refs/heads/aspekt-next' || github.ref == 'refs/heads/release/aspekt-next-review'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -105,13 +105,13 @@ jobs:
           CI_COMMIT: ${{ github.sha }}
         run: |
           echo "### ASPEKT NEXT trust – CI evidence" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Branch: aspekt-next" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $CI_COMMIT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/attempts/$CI_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Job state: $CI_JOB_STATUS" >> "$GITHUB_STEP_SUMMARY"
           echo "- This report is **not** a beta release approval." >> "$GITHUB_STEP_SUMMARY"
   media:
-    if: github.ref == 'refs/heads/aspekt-next'
+    if: github.ref == 'refs/heads/aspekt-next' || github.ref == 'refs/heads/release/aspekt-next-review'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -145,7 +145,7 @@ jobs:
           CI_COMMIT: ${{ github.sha }}
         run: |
           echo "### ASPEKT NEXT media – CI evidence" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Branch: aspekt-next" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $CI_COMMIT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/attempts/$CI_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Job state: $CI_JOB_STATUS" >> "$GITHUB_STEP_SUMMARY"
