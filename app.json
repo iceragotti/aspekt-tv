@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
@@ -19,9 +19,9 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "name": "ASPEKT.TV",
+      "name": "ASPEKT NEXT",
       "shortName": "ASPEKT",
-      "description": "ASPEKT.TV – Nachrichten, Live-TV und PULSE aus Österreich.",
+      "description": "ASPEKT NEXT – Nachrichten, Live-TV, Community und Debatten.",
       "lang": "de",
       "dir": "ltr",
       "scope": "/",
@@ -33,6 +33,7 @@
       "preferRelatedApplications": false,
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "aspekt-next-beta"
+    "scheme": "aspekt-next-beta",
+    "backgroundColor": "#09090B"
   }
 }
