@@ -2638,7 +2638,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   // Use an opaque dark canvas: translucent surfaces and white text otherwise fade into the browser's white body.
-  container: { flex: 1, backgroundColor: '#09090B' },
+  container: { flex: 1, backgroundColor: aspectTheme.colors.canvas },
   shell: { width: '100%', maxWidth: 1080, alignSelf: 'center', flex: 1 },
   topbarCompact: { minHeight: 58, paddingHorizontal: 12 },
   mobileMorePanel: {
