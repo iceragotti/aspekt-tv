@@ -42,3 +42,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/messenger_identity_fixture.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218203000_messenger_identity_blocks.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/messenger_identity_blocks.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218211000_group_identity_blocks.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/group_identity_blocks.sql
