@@ -1,6 +1,6 @@
 export const aspectTheme = {
   colors: {
-    canvas: 'rgba(255, 255, 255, 0.03)',
+    canvas: '#09090B',
     surface: 'rgba(255, 255, 255, 0.04)',
     surfaceRaised: 'rgba(255, 255, 255, 0.05)',
     surfacePressed: 'rgba(225, 29, 72, 0.22)',
