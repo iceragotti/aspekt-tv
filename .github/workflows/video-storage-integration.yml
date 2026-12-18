@@ -4,37 +4,9 @@ name: Isolated Supabase video integration
 on:
   workflow_dispatch:
   push:
-    branches: [aspekt-next]
-    paths:
-      - 'scripts/test-video-storage.mjs'
-      - 'scripts/process-video-quarantine.mjs'
-      - 'scripts/video-worker.mjs'
-      - 'supabase/functions/video-playback/**'
-      - 'scripts/validate-video.mjs'
-      - 'supabase/migrations/*video*.sql'
-      - 'supabase/migrations/**'
-      - 'scripts/test-beta-onboarding-integration.mjs'
-      - 'docs/FULL-SUPABASE-INTEGRATION-688.md'
-      - 'src/lib/privateVideo.ts'
-      - 'src/lib/nativeVideoUpload.ts'
-      - 'scripts/test-native-video-upload.mjs'
-      - 'scripts/test-video-staging-gate.mjs'
-      - 'scripts/test-beta-build-config.mjs'
-      - 'scripts/test-beta-staging-plan.mjs'
-      - 'scripts/check-beta-staging-plan.mjs'
-      - 'docs/HTTPS-STAGING-681.md'
-      - 'docs/BETA-STAGING-68.example.json'
-      - 'scripts/preflight-beta-release.mjs'
-      - 'src/lib/videoStagingGate.ts'
-      - 'eas.json'
-      - 'app.json'
-      - 'src/lib/videoPlatform.ts'
-      - 'src/components/VideoCenter.tsx'
-      - 'src/components/PublicVideo*.tsx'
-      - 'src/components/PrivateVideo*.tsx'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/video-storage-integration.yml'
+    branches: [aspekt-next, release/aspekt-next-review]
+
+
 concurrency:
   group: aspekt-next-video-integration-${{ github.ref }}
   cancel-in-progress: true
@@ -42,7 +14,7 @@ permissions:
   contents: read
 jobs:
   supabase-storage:
-    if: github.ref == 'refs/heads/aspekt-next'
+    if: github.ref == 'refs/heads/aspekt-next' || github.ref == 'refs/heads/release/aspekt-next-review'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -165,7 +137,7 @@ jobs:
           CI_COMMIT: ${{ github.sha }}
         run: |
           echo "### ASPEKT NEXT isolated Supabase storage – CI evidence" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Branch: aspekt-next" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $CI_COMMIT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/attempts/$CI_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Job state: $CI_JOB_STATUS" >> "$GITHUB_STEP_SUMMARY"
