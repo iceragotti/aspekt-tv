@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# ASPEKT NEXT - Environment Variables
+.env
+.env.*
+!.env.example
