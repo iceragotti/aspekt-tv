@@ -1,0 +1,44 @@
+name: Messenger security isolated SQL
+on:
+  push:
+    branches: [release/aspekt-next-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  messenger:
+    if: github.ref == 'refs/heads/release/aspekt-next-review'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: disposable
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Run isolated messenger policy regression
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/ci_fixture.sql
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          create publication supabase_realtime;
+          create schema storage;
+          create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+          create table storage.objects(bucket_id text,name text,metadata jsonb);
+          alter table storage.objects enable row level security;
+          create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1,'/') $$;
+          SQL
+          psql -v ON_ERROR_STOP=1 -f supabase/aspekt_chat.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261124_social_chat_mvp.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/messenger_identity_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218203000_messenger_identity_blocks.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/messenger_identity_blocks.sql
