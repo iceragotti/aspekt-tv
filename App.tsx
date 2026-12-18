@@ -2571,7 +2571,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.03)' },
+  container: { flex: 1, backgroundColor: aspectTheme.colors.canvas },
   shell: { width: '100%', maxWidth: 1080, alignSelf: 'center', flex: 1 },
   topbar: {
     backgroundColor: 'rgba(255, 255, 255, 0.04)', minHeight: 72, paddingHorizontal: 20,
