@@ -31,7 +31,7 @@ type PulseReaction = '❤️' | '😂' | '👍' | '😮';
 type PulseFeedFilter = 'Alle' | 'Neu' | 'Gefolgt';
 type ReactionCounts = Partial<Record<PulseReaction, number>>;
 type PulseNoticeTone = 'success' | 'error' | 'info';
-type SupportTab = 'ASPEKT VIDEO' | 'ASPEKT FREEDOM' | 'News' | 'Live TV' | 'ASPEKT PULSE' | 'Shorts' | 'Team' | 'Redaktion' | 'Hilfe & Schutz' | 'Support';
+type SupportTab = 'ASPEKT CONNECT' | 'ASPEKT VIDEO' | 'ASPEKT FREEDOM' | 'News' | 'Live TV' | 'ASPEKT PULSE' | 'Shorts' | 'Team' | 'Redaktion' | 'Hilfe & Schutz' | 'Support';
 type DirectChannelKey = 'telegram' | 'x' | 'press';
 type DirectChannelLinks = Record<DirectChannelKey, string>;
 
@@ -1175,7 +1175,7 @@ export default function App() {
         </View>}
 
         {!isCompact && <View style={styles.tabRow}>
-          {(['News', 'Live TV', 'ASPEKT PULSE', 'Shorts', 'ASPEKT VIDEO', 'ASPEKT FREEDOM', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
+          {(['News', 'Live TV', 'ASPEKT PULSE', 'Shorts', 'ASPEKT VIDEO', 'ASPEKT FREEDOM', 'ASPEKT CONNECT', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
             <TouchableOpacity
               key={item}
               style={[styles.tabButton, tab === item && styles.tabButtonActive]}
@@ -1188,6 +1188,29 @@ export default function App() {
 
         <ScrollView contentContainerStyle={styles.content}>
           {tab === 'ASPEKT VIDEO' && <VideoCenter onFreedom={() => setTab('ASPEKT FREEDOM')} />}
+          {tab === 'ASPEKT CONNECT' && (
+            <View style={styles.pulseFilterPanel}>
+              <Text style={styles.pulseFilterTitle}>ASPEKT CONNECT</Text>
+              <Text style={styles.feedTransparencyText}>Dein Talent. Dein Netzwerk. Deine Bühne.</Text>
+              <Text style={styles.feedTransparencyNote}>Vorschau – dieser Bereich befindet sich in Entwicklung. Künstlerprofile, Vermittlung und Musikveröffentlichung sind noch nicht verfügbar.</Text>
+              {[
+                ['ARTIST PROFILE', 'Künstlerprofile für Rapper, Sänger, DJs und Produzenten.'],
+                ['COLLAB CONNECT', 'Kreative Partner für gemeinsame Musikprojekte finden.'],
+                ['BEAT MARKET', 'Beats entdecken und später rechtssicher lizenzieren.'],
+                ['MUSIC LIVE', 'Rap-Battles, Freestyle und Live-Auftritte.'],
+                ['CREATOR STUDIO', 'Eigene Werke präsentieren und Projekte verwalten.'],
+              ].map(([name, description]) => (
+                <View key={name} style={styles.pulseFilterPanel}>
+                  <Text style={styles.pulseFilterTitle}>{name}</Text>
+                  <Text style={styles.feedTransparencyText}>{description}</Text>
+                  <Text style={styles.feedTransparencyNote}>In Entwicklung</Text>
+                </View>
+              ))}
+              <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, { minHeight: 44 }]} onPress={() => setTab('ASPEKT PULSE')}>
+                <Text style={styles.pulseFilterButtonText}>Zum bestehenden PULSE-Feed</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {tab === 'ASPEKT FREEDOM' && (
             <View style={styles.pulseFilterPanel}>
               <Text style={styles.pulseFilterTitle}>ASPEKT FREEDOM</Text>
@@ -2527,7 +2550,7 @@ export default function App() {
               <View style={styles.mobileMorePanel}>
                 <Text style={styles.mobileMoreTitle}>Weitere Bereiche</Text>
                 <View style={styles.mobileMoreGrid}>
-                  {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
+                  {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'ASPEKT CONNECT', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
                     <TouchableOpacity key={item} accessibilityRole="button"
                       accessibilityState={{ selected: tab === item }}
                       style={[styles.mobileMoreButton, tab === item && styles.mobileMoreButtonActive]}
