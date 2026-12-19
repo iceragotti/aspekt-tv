@@ -62,3 +62,5 @@ interface SocialChatModalProps {
     id: string;
     label: string;
     text: string;
+    } | null;
+}
