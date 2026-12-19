@@ -31,7 +31,18 @@ type PulseReaction = '❤️' | '😂' | '👍' | '😮';
 type PulseFeedFilter = 'Alle' | 'Neu' | 'Gefolgt';
 type ReactionCounts = Partial<Record<PulseReaction, number>>;
 type PulseNoticeTone = 'success' | 'error' | 'info';
-type SupportTab = 'ASPEKT CONNECT' | 'ASPEKT VIDEO' | 'ASPEKT FREEDOM' | 'News' | 'Live TV' | 'ASPEKT PULSE' | 'Shorts' | 'Team' | 'Redaktion' | 'Hilfe & Schutz' | 'Support';
+const BETA_MODULES = [
+  { name: 'ASPEKT PODCAST', description: 'Podcasts, Interviews und Gesprächsformate.' },
+  { name: 'ASPEKT STUDIO', description: 'Creator-Projekte und eigene Inhalte verwalten.' },
+  { name: 'ASPEKT DEBATE', description: 'Öffentliche Debatten, Gegenpositionen und Umfragen.' },
+  { name: 'ASPEKT RADIO', description: 'Radiosendungen und kuratierte Audioformate.' },
+  { name: 'ASPEKT MARKET', description: 'Kreative Angebote und lizenzierte Werke entdecken.' },
+  { name: 'ASPEKT COMMUNITY', description: 'Interessengruppen und gemeinsame Projekte.' },
+  { name: 'ASPEKT MUSIC', description: 'Musik und unabhängige Künstler entdecken.' },
+  { name: 'ASPEKT EVENTS', description: 'Konzerte, Veranstaltungen und Gesprächsrunden.' },
+] as const;
+
+type SupportTab = 'Weitere Module' | 'ASPEKT CONNECT' | 'ASPEKT VIDEO' | 'ASPEKT FREEDOM' | 'News' | 'Live TV' | 'ASPEKT PULSE' | 'Shorts' | 'Team' | 'Redaktion' | 'Hilfe & Schutz' | 'Support';
 type DirectChannelKey = 'telegram' | 'x' | 'press';
 type DirectChannelLinks = Record<DirectChannelKey, string>;
 
@@ -1175,7 +1186,7 @@ export default function App() {
         </View>}
 
         {!isCompact && <View style={styles.tabRow}>
-          {(['News', 'Live TV', 'ASPEKT PULSE', 'Shorts', 'ASPEKT VIDEO', 'ASPEKT FREEDOM', 'ASPEKT CONNECT', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
+          {(['News', 'Live TV', 'ASPEKT PULSE', 'Shorts', 'ASPEKT VIDEO', 'ASPEKT FREEDOM', 'ASPEKT CONNECT', 'Weitere Module', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
             <TouchableOpacity
               key={item}
               style={[styles.tabButton, tab === item && styles.tabButtonActive]}
@@ -1188,6 +1199,22 @@ export default function App() {
 
         <ScrollView contentContainerStyle={styles.content}>
           {tab === 'ASPEKT VIDEO' && <VideoCenter onFreedom={() => setTab('ASPEKT FREEDOM')} />}
+          {tab === 'Weitere Module' && (
+            <View style={styles.pulseFilterPanel}>
+              <Text style={styles.pulseFilterTitle}>ASPEKT NEXT · BETA-AUSBLICK</Text>
+              <Text style={styles.feedTransparencyNote}>Vorschau – alle folgenden Module sind in Entwicklung. Es sind noch keine neuen Uploads, Gruppen, Abstimmungen, Streams, Buchungen oder Zahlungen verfügbar.</Text>
+              {BETA_MODULES.map(module => (
+                <View key={module.name} style={styles.pulseFilterPanel}>
+                  <Text style={styles.pulseFilterTitle}>{module.name}</Text>
+                  <Text style={styles.feedTransparencyText}>{module.description}</Text>
+                  <Text style={styles.feedTransparencyNote}>In Entwicklung</Text>
+                </View>
+              ))}
+              <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, { minHeight: 44 }]} onPress={() => setTab('ASPEKT CONNECT')}>
+                <Text style={styles.pulseFilterButtonText}>Zur CONNECT-Vorschau</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {tab === 'ASPEKT CONNECT' && (
             <View style={styles.pulseFilterPanel}>
               <Text style={styles.pulseFilterTitle}>ASPEKT CONNECT</Text>
@@ -2550,7 +2577,7 @@ export default function App() {
               <View style={styles.mobileMorePanel}>
                 <Text style={styles.mobileMoreTitle}>Weitere Bereiche</Text>
                 <View style={styles.mobileMoreGrid}>
-                  {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'ASPEKT CONNECT', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
+                  {(['ASPEKT VIDEO', 'ASPEKT FREEDOM', 'ASPEKT CONNECT', 'Weitere Module', 'Support', 'Team', 'Redaktion', 'Hilfe & Schutz'] as const).map((item) => (
                     <TouchableOpacity key={item} accessibilityRole="button"
                       accessibilityState={{ selected: tab === item }}
                       style={[styles.mobileMoreButton, tab === item && styles.mobileMoreButtonActive]}
