@@ -1127,7 +1127,8 @@ export default function App() {
       <View style={styles.shell}>
         <View style={[styles.topbar, isCompact && styles.topbarCompact]}>
           <TouchableOpacity onPress={() => setTab('News')}>
-            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>.TV</Text></Text>
+            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}> NEXT</Text></Text>
+            <Text style={{ color: '#FDA4AF', fontSize: 11, fontWeight: '700' }}>BETA 0.1 · Nur Testdaten verwenden</Text>
           </TouchableOpacity>
           <View style={styles.topActions}>
             {supporterPreviewEnabled && (
@@ -2720,7 +2721,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: 'rgba(255, 255, 255, 0.12)',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  brand: { color: '#FFF', fontSize: 25, fontWeight: '900', letterSpacing: -1 },
+  brand: { color: '#FFF', fontSize: 19, fontWeight: '900', letterSpacing: -1 },
   brandAccent: { color: '#FDA4AF' },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' },
   supporterHeaderBadge: {
