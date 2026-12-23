@@ -255,8 +255,6 @@ export default function SocialChatModal({
   const [sendingMessage, setSendingMessage] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [handle, setHandle] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [messageDraft, setMessageDraft] = useState('');
   const [groupNameDraft, setGroupNameDraft] = useState('');
   const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
@@ -1016,29 +1014,6 @@ export default function SocialChatModal({
     void loadGroups(session.user.id);
     void loadChatPreviews(session.user.id);
   }, [visible, session]);
-
-  const register = async () => {
-    if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert.');
-      return;
-    }
-    setStatus('');
-    if (!email.trim() || !password.trim()) {
-      setStatus('E-Mail und Passwort sind erforderlich.');
-      return;
-    }
-    const { error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          handle: handle.trim(),
-          display_name: displayName.trim(),
-        },
-      },
-    });
-    setStatus(error ? error.message : 'Registrierung erfolgreich. Bitte E-Mail bestätigen.');
-  };
 
   const login = async () => {
     if (!isSupabaseConfigured) {
@@ -1825,7 +1800,10 @@ const deleteOwnMessage = async (message: ChatMessage) => {
 
           {!session ? (
             <ScrollView contentContainerStyle={styles.auth}>
-              <Text style={styles.sectionTitle}>Registrieren / Anmelden</Text>
+              <Text style={styles.sectionTitle}>Beta-Anmeldung</Text>
+              <Text style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 20 }}>
+                Direktnachrichten sind für eingeladene Testkonten verfügbar. Die freie Registrierung ist noch geschlossen.
+              </Text>
               <TextInput
                 style={styles.input}
                 value={email}
@@ -1843,25 +1821,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
                 placeholderTextColor="#71717A"
                 secureTextEntry
               />
-              <TextInput
-                style={styles.input}
-                value={handle}
-                onChangeText={setHandle}
-                placeholder="Handle"
-                placeholderTextColor="#71717A"
-                autoCapitalize="none"
-              />
-              <TextInput
-                style={styles.input}
-                value={displayName}
-                onChangeText={setDisplayName}
-                placeholder="Anzeigename"
-                placeholderTextColor="#71717A"
-              />
               <View style={styles.actions}>
-                <TouchableOpacity style={styles.primary} onPress={register}>
-                  <Text style={styles.primaryText}>Registrieren</Text>
-                </TouchableOpacity>
                 <TouchableOpacity style={styles.secondary} onPress={login}>
                   <Text style={styles.secondaryText}>Anmelden</Text>
                 </TouchableOpacity>
