@@ -2,8 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
 export const isSupabaseConfigured =
   typeof supabaseUrl === 'string' &&
   supabaseUrl.length > 0 &&
@@ -15,7 +15,6 @@ const fallbackSupabaseAnonKey = 'missing-supabase-anon-key';
 
 const webStorage = {
   getItem: (key: string) => {
-    if (typeof globalThis.localStorage === 'undefined') return null;
     try {
       return globalThis.localStorage.getItem(key);
     } catch {
@@ -23,13 +22,11 @@ const webStorage = {
     }
   },
   setItem: (key: string, value: string) => {
-    if (typeof globalThis.localStorage === 'undefined') return;
     try {
       globalThis.localStorage.setItem(key, value);
     } catch {}
   },
   removeItem: (key: string) => {
-    if (typeof globalThis.localStorage === 'undefined') return;
     try {
       globalThis.localStorage.removeItem(key);
     } catch {}
