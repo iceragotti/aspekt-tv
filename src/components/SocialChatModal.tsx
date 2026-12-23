@@ -1661,7 +1661,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
       });
       if (error) throw error;
 
-      setStatus('Meldung wurde abgesendet. Danke für deinen Hinweis.');
+      setStatus('Meldung an ASPEKT NEXT gesendet. Das ist keine Anzeige bei der Polizei.');
       setReportedUserIds((previous) =>
         previous.includes(targetUserId) ? previous : [...previous, targetUserId],
       );
@@ -2197,6 +2197,12 @@ const deleteOwnMessage = async (message: ChatMessage) => {
 
                     {(selectedProfile || reportedMessageId) && (
                       <View>
+                        <Text style={{ color: '#FDE68A', lineHeight: 20, marginVertical: 8 }}>
+                          Bei akuter Gefahr in Österreich sofort die Polizei unter 133 oder den Euronotruf 112 anrufen. Warte nicht auf eine Antwort in der App.
+                        </Text>
+                        <Text style={{ color: '#E4E4E7', lineHeight: 20, marginBottom: 8 }}>
+                          Du meldest den Inhalt an ASPEKT NEXT. Das löst keinen Polizeieinsatz aus. Beschreibe kurz, was passiert ist und in welchem Zusammenhang die Aussage steht. Eine kontroverse Meinung allein ist kein Regelverstoß.
+                        </Text>
                         <TextInput
                           style={styles.reportInput}
                           value={reportReason}
