@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Image,
   Modal,
   Platform,
@@ -19,7 +20,7 @@ interface Profile {
   handle: string;
   display_name: string;
   role: 'user' | 'creator' | 'moderator';
-  age_verified: boolean;
+
 }
 
 interface ChatMessage {
@@ -95,12 +96,29 @@ const formatMessageTime = (createdAt: string) => {
       })} ${time}`;
 };
 
-export default function SocialChatModal({
-  visible,
-  onClose,
-  prefillMessage,
-}: SocialChatModalProps) {
+export default function SocialChatModal(props: SocialChatModalProps) {
   const [session, setSession] = useState<Session | null>(null);
+  useEffect(() => {
+    if (!props.visible || !isSupabaseConfigured) return;
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (active) setSession(next);
+    });
+    return () => { active = false; data.subscription.unsubscribe(); setSession(null); };
+  }, [props.visible]);
+  if (!props.visible) return null;
+  return <ChatSession key={session?.user.id ?? 'guest'} {...props} session={session} />;
+}
+
+function ChatSession({ visible, onClose, prefillMessage, session }: SocialChatModalProps & {session: Session | null}) {
+  const epoch = useRef(0);
+  const profileRequest = useRef(0);
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  const messageVersion = useRef(0);
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => setForeground(state === 'active'));
+    return () => listener.remove();
+  }, []);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [blockedProfiles, setBlockedProfiles] = useState<Profile[]>([]);
   const [userTab, setUserTab] = useState<'active' | 'blocked' | 'privacy'>('active');
@@ -113,117 +131,12 @@ export default function SocialChatModal({
   const messageInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const shouldAutoScrollToLatestRef = useRef(true);
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
-  const [typingUserIds, setTypingUserIds] = useState<string[]>([]);
-  const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  const typingStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const typingTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const lastTypingBroadcastAtRef = useRef(0);
+
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [confirmDeleteMessageId, setConfirmDeleteMessageId] = useState<string | null>(null);
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [messageImageUrls, setMessageImageUrls] = useState<Record<string, string>>({});
-  const [recordingAudio, setRecordingAudio] = useState(false);
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [pendingAudio, setPendingAudio] = useState<{
-    blob: Blob;
-    previewUrl: string;
-    durationSec: number;
-    mimeType: string;
-  } | null>(null);
-  const pendingAudioRef = useRef<{
-    blob: Blob;
-    previewUrl: string;
-    durationSec: number;
-    mimeType: string;
-  } | null>(null);
-  pendingAudioRef.current = pendingAudio;
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<BlobPart[]>([]);
-  const audioStreamRef = useRef<MediaStream | null>(null);
-  const audioTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const recordingSecRef = useRef(0);
 
-  const clearPendingAudio = () => {
-    setPendingAudio((cur) => {
-      if (cur?.previewUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-        URL.revokeObjectURL(cur.previewUrl);
-      }
-      return null;
-    });
-  };
-
-  const stopAudioStreamAndTimer = () => {
-    if (audioTimerRef.current) {
-      clearInterval(audioTimerRef.current);
-      audioTimerRef.current = null;
-    }
-    if (audioStreamRef.current) {
-      audioStreamRef.current.getTracks().forEach((t) => t.stop());
-      audioStreamRef.current = null;
-    }
-  };
-
-  const toggleVoiceRecording = async () => {
-    if (Platform.OS !== "web" || typeof navigator === "undefined" || typeof MediaRecorder === "undefined") {
-      setStatus("Sprachnachrichten sind aktuell im Web-Browser verfügbar.");
-      return;
-    }
-    if (sendingMessageRef.current || uploadingImageRef.current) return;
-
-    if (recordingAudio && mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
-      setRecordingAudio(false);
-      stopAudioStreamAndTimer();
-      return;
-    }
-
-    try {
-      clearPendingAudio();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioStreamRef.current = stream;
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : MediaRecorder.isTypeSupported("audio/webm")
-          ? "audio/webm"
-          : "";
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      recordingSecRef.current = 0;
-      setRecordingSeconds(0);
-
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        const finalMime = recorder.mimeType || mimeType || "audio/webm";
-        const blob = new Blob(audioChunksRef.current, { type: finalMime });
-        audioChunksRef.current = [];
-        const durationSec = Math.max(1, recordingSecRef.current);
-        stopAudioStreamAndTimer();
-        setRecordingAudio(false);
-        if (blob.size === 0 || typeof URL === "undefined") return;
-        const previewUrl = URL.createObjectURL(blob);
-        setPendingAudio({ blob, previewUrl, durationSec, mimeType: finalMime });
-        setStatus(`Sprachnachricht (${durationSec}s) bereit zum Anhören oder Senden.`);
-      };
-
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-      setRecordingAudio(true);
-      setStatus("Aufnahme läuft … erneut auf Sprache tippen zum Beenden.");
-      audioTimerRef.current = setInterval(() => {
-        recordingSecRef.current += 1;
-        setRecordingSeconds(recordingSecRef.current);
-      }, 1000);
-    } catch {
-      stopAudioStreamAndTimer();
-      setRecordingAudio(false);
-      setStatus("Mikrofon-Zugriff wurde blockiert oder ist nicht verfügbar.");
-    }
-  };
   const [pendingImage, setPendingImage] = useState<{ file: File; previewUrl: string; name: string } | null>(null);
   const pendingImageRef = useRef<{ file: File; previewUrl: string; name: string } | null>(null);
   pendingImageRef.current = pendingImage;
@@ -304,23 +217,34 @@ export default function SocialChatModal({
 
   const loadProfiles = async (userId: string) => {
     if (!isSupabaseConfigured) return;
+    const revision = ++profileRequest.current;
     const { data: blocks, error: blockError } = await supabase.rpc('identity_graph_blocks');
+    if (revision !== profileRequest.current) return;
     if (blockError) {
       setProfiles([]);
+      setBlockedProfiles([]); setSelectedProfile(null);
       setStatus(`Blockierliste konnte nicht geladen werden: ${blockError.message}`);
       return;
     }
     const ownBlockedIds = ((blocks as { owner_id: string }[] | null) ?? []).map((block) => block.owner_id);
     setBlockedIds(ownBlockedIds);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
-      .select('id, handle, display_name, role, age_verified')
+      .select('id, handle, display_name, role')
       .order('display_name');
+    if (revision !== profileRequest.current) return;
+    if (error) {
+      setProfiles([]); setBlockedProfiles([]); setSelectedProfile(null);
+      setStatus('Kontakte konnten nicht geladen werden. Bitte prüfe die Verbindung und die Zugriffsrechte.');
+      return;
+    }
     const allOtherProfiles = ((data as Profile[] | null) ?? []).filter(
       (profile) => profile.id !== userId,
     );
 
+    setSelectedProfile(current => current && !ownBlockedIds.includes(current.id)
+      ? allOtherProfiles.find(p => p.id === current.id) ?? null : null);
     setProfiles(
       allOtherProfiles.filter((profile) => !ownBlockedIds.includes(profile.id)),
     );
@@ -338,6 +262,7 @@ export default function SocialChatModal({
       .eq('user_id', userId);
     if (revision !== groupLoadRevisionRef.current) return;
     if (membershipError) {
+      setGroups([]); setSelectedGroup(null);
       setStatus(`Gruppen konnten nicht geladen werden: ${membershipError.message}`);
       return;
     }
@@ -361,6 +286,7 @@ export default function SocialChatModal({
       .order('created_at', { ascending: false });
     if (revision !== groupLoadRevisionRef.current) return;
     if (error) {
+      setGroups([]); setSelectedGroup(null);
       setStatus(`Gruppen konnten nicht geladen werden: ${error.message}`);
       return;
     }
@@ -444,14 +370,15 @@ export default function SocialChatModal({
     groupId: string | null = null,
     mode: RetentionOption = retention,
   ) => {
-    if (!session) return;
+    if (!session || !foreground) return;
     const userId = session.user.id;
+    const version = messageVersion.current;
     const reactionRevision = reactionRevisionRef.current;
     const loadRevision = ++chatLoadRevisionRef.current;
     let query = supabase
       .from('messages')
       .select('id, sender_id, receiver_id, group_id, reply_to_message_id, body, image_path, created_at')
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1000);
     query = groupId
       ? query.eq('group_id', groupId)
       : query.or(
@@ -461,44 +388,56 @@ export default function SocialChatModal({
 
     if (loadRevision !== chatLoadRevisionRef.current) return;
     if (error) {
+      if (error.code === '42501') {
+        setSelectedProfile(null); setSelectedGroup(null);
+      }
       setStatus(`Nachrichten konnten nicht geladen werden: ${error.message}`);
       return;
     }
-    const allItems = (data as ChatMessage[] | null) ?? [];
+    if (version !== messageVersion.current) {
+      // The snapshot raced an incoming change. Fetch a fresh snapshot without overwriting it.
+      if (loadRevision === chatLoadRevisionRef.current) void loadMessages(otherUserId, groupId, mode);
+      return;
+    }
+    const allItems = [...((data as ChatMessage[] | null) ?? [])].reverse();
+    if (allItems.length === 1000) setStatus('Es werden bis zu 1.000 aktuelle Nachrichten angezeigt.');
 
     const visibleItems = allItems.filter(
       (item) => !isExpiredMessage(item.created_at, mode),
     );
     visibleMessageIdsRef.current = new Set(visibleItems.map((item) => item.id));
-    setMessages(visibleItems);
-    const imageResults = await Promise.all(
-      visibleItems
-        .filter(
-          (item): item is ChatMessage & { image_path: string } =>
-            item.image_path !== null,
-        )
-        .map(async (item) => {
-          try {
-            const { data: signedImage, error: imageError } = await supabase.storage
-              .from(CHAT_IMAGES_BUCKET)
-              .createSignedUrl(item.image_path, CHAT_IMAGE_URL_TTL_SECONDS);
-            return {
-              messageId: item.id,
-              url: signedImage?.signedUrl,
-              error: imageError?.message,
-            };
-          } catch (error) {
-            return {
-              messageId: item.id,
-              url: undefined,
-              error:
-                error instanceof Error
-                  ? error.message
-                  : 'Unbekannter Storage-Fehler.',
-            };
-          }
-        }),
-    );
+    setMessages(previous => [...visibleItems, ...previous.filter(item => item.id.startsWith('pending:'))]);
+    const mediaItems = visibleItems
+      .filter(
+        (item): item is ChatMessage & { image_path: string } =>
+          Boolean(item.image_path),
+      );
+    const signMedia = async (item: ChatMessage & { image_path: string }) => {
+      try {
+        const { data: signedImage, error: imageError } = await supabase.storage
+          .from(CHAT_IMAGES_BUCKET)
+          .createSignedUrl(item.image_path, CHAT_IMAGE_URL_TTL_SECONDS);
+        return {
+          messageId: item.id,
+          url: signedImage?.signedUrl,
+          error: imageError?.message,
+        };
+      } catch (error) {
+        return {
+          messageId: item.id,
+          url: undefined,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Unbekannter Storage-Fehler.',
+        };
+      }
+    };
+    const imageResults: Awaited<ReturnType<typeof signMedia>>[] = [];
+    for (let offset = 0; offset < mediaItems.length; offset += 6) {
+      imageResults.push(...await Promise.all(mediaItems.slice(offset, offset + 6).map(signMedia)));
+      if (loadRevision !== chatLoadRevisionRef.current) return;
+    }
     if (loadRevision !== chatLoadRevisionRef.current) return;
     const imageUrls: Record<string, string> = {};
     const imageErrors: Record<string, string> = {};
@@ -506,7 +445,7 @@ export default function SocialChatModal({
       if (result.url) imageUrls[result.messageId] = result.url;
       if (result.error) imageErrors[result.messageId] = result.error;
     }
-    setMessageImageUrls(imageUrls);
+    setMessageImageUrls(prev => ({ ...prev, ...imageUrls }));
     setMessageImageErrors(imageErrors);
     if (Object.keys(imageErrors).length > 0) {
       setStatus('Ein oder mehrere Chatbilder konnten nicht geladen werden.');
@@ -534,16 +473,22 @@ export default function SocialChatModal({
       return;
     }
     const readRevision = readRevisionRef.current;
-    const [readsResult, reactionsResult] = await Promise.all([
-      supabase
-        .from('message_reads')
-        .select('message_id, user_id, read_at')
-        .in('message_id', messageIds),
-      supabase
-        .from('message_reactions')
-        .select('message_id, user_id, emoji')
-        .in('message_id', messageIds),
-    ]);
+    // Bound REST filter length even for large histories.
+    const readsResult: {data: MessageRead[]; error: Error | null} = {data: [], error: null};
+    const reactionsResult: {data: MessageReaction[]; error: Error | null} = {data: [], error: null};
+    for (let offset = 0; offset < messageIds.length; offset += 40) {
+      const ids = messageIds.slice(offset, offset + 40);
+      const [reads, reactions] = await Promise.all([
+        supabase.from('message_reads').select('message_id, user_id, read_at').in('message_id', ids),
+        supabase.from('message_reactions').select('message_id, user_id, emoji').in('message_id', ids),
+      ]);
+      if (loadRevision !== chatLoadRevisionRef.current) return;
+      if (reads.error) readsResult.error = new Error(reads.error.message);
+      else readsResult.data.push(...(reads.data ?? []));
+      if (reactions.error) reactionsResult.error = new Error(reactions.error.message);
+      else reactionsResult.data.push(...(reactions.data ?? []));
+      if (reads.error && reactions.error) break;
+    }
     if (loadRevision !== chatLoadRevisionRef.current) return;
     if (readsResult.error) {
       setStatus(`Lesebestätigungen konnten nicht geladen werden: ${readsResult.error.message}`);
@@ -575,6 +520,7 @@ export default function SocialChatModal({
 
   const removeMessageFromLocalState = (messageId: string) => {
     chatLoadRevisionRef.current += 1;
+    messageVersion.current++;
     visibleMessageIdsRef.current.delete(messageId);
     setMessages((previous) =>
       previous
@@ -607,65 +553,19 @@ export default function SocialChatModal({
   };
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert. Bitte EXPO_PUBLIC_* in der .env-Datei setzen.');
-      return;
-    }
-    let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      if (data.session) {
-        void loadProfiles(data.session.user.id);
-        void loadGroups(data.session.user.id);
-        void loadChatPreviews(data.session.user.id);
-      }
-    });
-
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      if (nextSession) {
-        void loadProfiles(nextSession.user.id);
-        void loadGroups(nextSession.user.id);
-        void loadChatPreviews(nextSession.user.id);
-      } else {
-        chatLoadRevisionRef.current += 1;
-        groupLoadRevisionRef.current += 1;
-        previewLoadRevisionRef.current += 1;
-        setProfiles([]);
-        setBlockedProfiles([]);
-        setUserTab('active');
-        setSelectedProfile(null);
-        setSelectedGroup(null);
-        setReportedUserId(null);
-        setReportedMessageId(null);
-        setReportedUserIds([]);
-        setReportedMessageIds([]);
-        setReportReason('');
-        setReportSubmitting(false);
-        setGroups([]);
-        setLastMessages({});
-        setMessages([]);
-        setReplyingTo(null);
-        setConfirmDeleteMessageId(null);
-        setMessageImageUrls({});
-        setMessageImageErrors({});
-        setLoadingImageIds([]);
-        setMessageReads([]);
-        setMessageReactions([]);
-        setBlockedIds([]);
-        setConfirmDeleteAll(false);
-        lastMessageTimesRef.current = {};
-      }
-    });
-
+    if (!isSupabaseConfigured) setStatus('Die Chatverbindung ist nicht eingerichtet.');
     return () => {
-      mounted = false;
-      data.subscription.unsubscribe();
+      profileRequest.current++;
+      groupLoadRevisionRef.current++;
+      previewLoadRevisionRef.current++;
     };
   }, []);
 
-  useEffect(() => {
+  const lastRecipient = useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    const recipient = selectedProfile?.id ?? selectedGroup?.id ?? null;
+    if (lastRecipient.current && recipient !== lastRecipient.current) setMessageDraft('');
+    lastRecipient.current = recipient;
     chatLoadRevisionRef.current += 1;
     visibleMessageIdsRef.current.clear();
     shouldAutoScrollToLatestRef.current = true;
@@ -679,12 +579,11 @@ export default function SocialChatModal({
     setMessageImageErrors({});
     setLoadingImageIds([]);
     clearPendingImage();
-    clearPendingAudio();
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      mediaRecorderRef.current.stop();
-    }
-    stopAudioStreamAndTimer();
-    setRecordingAudio(false);
+    return () => {
+      epoch.current++;
+      chatLoadRevisionRef.current++;
+      visibleMessageIdsRef.current.clear();
+    };
   }, [session?.user.id, selectedProfile?.id, selectedGroup?.id]);
 
   useEffect(() => {
@@ -708,56 +607,23 @@ export default function SocialChatModal({
   }, [groups, selectedGroup]);
 
   useEffect(() => {
-    if (!session || (!selectedProfile && !selectedGroup)) return;
+    if (!foreground || !session || (!selectedProfile && !selectedGroup)) return;
     const groupId = selectedGroup?.id ?? null;
     const otherUserId = selectedProfile?.id ?? '';
     let isActive = true;
-    if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
-    typingStopTimerRef.current = null;
-    lastTypingBroadcastAtRef.current = 0;
-    setTypingUserIds([]);
+
     void loadMessages(otherUserId, groupId, retention);
 
+    let needsSync = false;
     const channel = supabase
       .channel(
         `chat:${session.user.id}:${groupId ? `group:${groupId}` : `user:${otherUserId}`}`,
       )
-      .on('broadcast', { event: 'typing' }, ({ payload }) => {
-        const typingEvent = payload as {
-          user_id?: unknown;
-          is_typing?: unknown;
-        };
-        if (
-          typeof typingEvent.user_id !== 'string' ||
-          typingEvent.user_id === session.user.id
-        ) return;
-
-        const typingUserId = typingEvent.user_id;
-        const existingTimeout = typingTimeoutsRef.current[typingUserId];
-        if (existingTimeout) clearTimeout(existingTimeout);
-        if (typingEvent.is_typing === true) {
-          setTypingUserIds((previous) =>
-            previous.includes(typingUserId)
-              ? previous
-              : [...previous, typingUserId],
-          );
-          typingTimeoutsRef.current[typingUserId] = setTimeout(() => {
-            setTypingUserIds((previous) =>
-              previous.filter((userId) => userId !== typingUserId),
-            );
-            delete typingTimeoutsRef.current[typingUserId];
-          }, 2600);
-        } else if (typingEvent.is_typing === false) {
-          setTypingUserIds((previous) =>
-            previous.filter((userId) => userId !== typingUserId),
-          );
-          delete typingTimeoutsRef.current[typingUserId];
-        }
-      })
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload) => {
+          if (!isActive) return;
           const message = payload.new as ChatMessage;
           const belongsToChat = groupId
             ? message.group_id === groupId
@@ -766,6 +632,8 @@ export default function SocialChatModal({
                 (message.sender_id === otherUserId &&
                   message.receiver_id === session.user.id));
           if (belongsToChat && !isExpiredMessage(message.created_at, retention)) {
+            if (visibleMessageIdsRef.current.has(message.id)) return;
+            messageVersion.current++;
             visibleMessageIdsRef.current.add(message.id);
             setMessages((prev) =>
               prev.some((item) => item.id === message.id)
@@ -778,6 +646,7 @@ export default function SocialChatModal({
                 .from(CHAT_IMAGES_BUCKET)
                 .createSignedUrl(message.image_path, CHAT_IMAGE_URL_TTL_SECONDS)
                 .then(({ data: signedImage, error: imageError }) => {
+                  if (!isActive || !visibleMessageIdsRef.current.has(message.id)) return;
                   if (imageError) {
                     setMessageImageErrors((previous) => ({
                       ...previous,
@@ -791,6 +660,7 @@ export default function SocialChatModal({
                   }));
                 })
                 .catch((error: unknown) => {
+                  if (!isActive || !visibleMessageIdsRef.current.has(message.id)) return;
                   const detail =
                     error instanceof Error
                       ? error.message
@@ -809,6 +679,7 @@ export default function SocialChatModal({
                   { onConflict: 'message_id,user_id', ignoreDuplicates: true },
                 )
                 .then(({ error }) => {
+                  if (!isActive || !visibleMessageIdsRef.current.has(message.id)) return;
                   if (error) {
                     setStatus(`Lesestatus konnte nicht gespeichert werden: ${error.message}`);
                   } else {
@@ -837,6 +708,7 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: 'DELETE', schema: 'public', table: 'messages' },
         (payload) => {
+          if (!isActive) return;
           const deletedMessage = payload.old as Pick<ChatMessage, 'id'>;
           if (!visibleMessageIdsRef.current.has(deletedMessage.id)) return;
           removeMessageFromLocalState(deletedMessage.id);
@@ -846,7 +718,9 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'message_reactions' },
         (payload) => {
+          if (!isActive) return;
           const reaction = payload.new as MessageReaction;
+          if (!visibleMessageIdsRef.current.has(reaction.message_id)) return;
           reactionRevisionRef.current += 1;
           setMessageReactions((previous) => [
             ...previous.filter(
@@ -864,7 +738,9 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'message_reactions' },
         (payload) => {
+          if (!isActive) return;
           const reaction = payload.new as MessageReaction;
+          if (!visibleMessageIdsRef.current.has(reaction.message_id)) return;
           reactionRevisionRef.current += 1;
           setMessageReactions((previous) => [
             ...previous.filter(
@@ -882,10 +758,12 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: 'DELETE', schema: 'public', table: 'message_reactions' },
         (payload) => {
+          if (!isActive) return;
           const reaction = payload.old as Pick<
             MessageReaction,
             'message_id' | 'user_id'
           >;
+          if (!visibleMessageIdsRef.current.has(reaction.message_id)) return;
           reactionRevisionRef.current += 1;
           setMessageReactions((previous) =>
             previous.filter(
@@ -902,6 +780,7 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: '*', schema: 'public', table: 'message_reads' },
         (payload) => {
+          if (!isActive) return;
           if (payload.eventType === 'DELETE') {
             const read = payload.old as Pick<MessageRead, 'message_id' | 'user_id'>;
             if (!visibleMessageIdsRef.current.has(read.message_id)) return;
@@ -929,35 +808,38 @@ export default function SocialChatModal({
         },
       )
       .subscribe((subscriptionStatus) => {
-        if (isActive && subscriptionStatus === 'SUBSCRIBED') {
-          typingChannelRef.current = channel;
+        if (!isActive) return;
+        if (subscriptionStatus === 'SUBSCRIBED') {
+          void loadMessages(otherUserId, groupId, retention);
+          needsSync = false;
+        } else if (subscriptionStatus === 'CHANNEL_ERROR' || subscriptionStatus === 'TIMED_OUT') {
+          needsSync = true;
+          setStatus('Live-Verbindung unterbrochen. Der Chat wird regelmäßig aktualisiert.');
         }
       });
 
+    const refresh = setInterval(() => {
+      if (needsSync && isActive && !sendingMessageRef.current) void loadMessages(otherUserId, groupId, retention);
+    }, 30000);
     return () => {
       isActive = false;
-      if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
-      typingStopTimerRef.current = null;
-      if (typingChannelRef.current === channel) typingChannelRef.current = null;
-      Object.values(typingTimeoutsRef.current).forEach(clearTimeout);
-      typingTimeoutsRef.current = {};
-      setTypingUserIds([]);
+      clearInterval(refresh);
+      chatLoadRevisionRef.current++;
       void supabase.removeChannel(channel);
     };
-  }, [selectedProfile, selectedGroup, session, retention]);
+  }, [selectedProfile?.id, selectedGroup?.id, session?.user.id, retention, foreground]);
+
 
   useEffect(() => {
-    if (session) void loadChatPreviews(session.user.id);
-  }, [session, messages]);
-
-  useEffect(() => {
-    if (!session) return;
+    if (!session || !foreground) return;
+    let active = true;
     const channel = supabase
       .channel(`chat-list:${session.user.id}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload) => {
+          if (!active) return;
           const message = payload.new as ChatMessage;
           updateChatPreview(message);
         },
@@ -966,6 +848,7 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: 'DELETE', schema: 'public', table: 'messages' },
         () => {
+          if (!active) return;
           void loadChatPreviews(session.user.id);
         },
       )
@@ -973,10 +856,11 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: '*', schema: 'public', table: 'chat_group_members' },
         (payload) => {
+          if (!active) return;
           const membership = (payload.eventType === 'DELETE'
             ? payload.old
             : payload.new) as { user_id?: string } | null;
-          if (membership?.user_id !== session.user.id) return;
+          if (membership?.user_id && membership.user_id !== session.user.id) return;
           void loadGroups(session.user.id);
           void loadChatPreviews(session.user.id);
         },
@@ -985,25 +869,32 @@ export default function SocialChatModal({
         'postgres_changes',
         { event: '*', schema: 'public', table: 'chat_groups' },
         () => {
+          if (!active) return;
           void loadGroups(session.user.id);
         },
       )
-      .subscribe();
+      .subscribe((state) => {
+        if (active && state === 'SUBSCRIBED') {
+          void loadGroups(session.user.id);
+          void loadChatPreviews(session.user.id);
+        }
+      });
     return () => {
+      active = false;
       void supabase.removeChannel(channel);
     };
-  }, [session]);
+  }, [session, foreground]);
 
   useEffect(() => {
-    if (!visible || !session) return;
+    if (!foreground || !visible || !session) return;
     void loadProfiles(session.user.id);
     void loadGroups(session.user.id);
     void loadChatPreviews(session.user.id);
-  }, [visible, session]);
+  }, [visible, session, foreground]);
 
   const login = async () => {
     if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert.');
+      setStatus('Die Chatverbindung ist nicht eingerichtet.');
       return;
     }
     setStatus('');
@@ -1011,57 +902,21 @@ export default function SocialChatModal({
       email: email.trim(),
       password,
     });
-    setStatus(error ? error.message : 'Angemeldet.');
+    setPassword('');
+    setStatus(error ? 'Anmeldung fehlgeschlagen. Prüfe Zugangsdaten und Verbindung.' : 'Angemeldet.');
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) setStatus('Abmeldung fehlgeschlagen. Bitte erneut versuchen.');
   };
 
-  const sendTypingState = (isTyping: boolean) => {
-    const channel = typingChannelRef.current;
-    if (!channel || !session) return;
-    const now = Date.now();
-    if (isTyping && now - lastTypingBroadcastAtRef.current < 800) return;
-    if (isTyping) lastTypingBroadcastAtRef.current = now;
-
-    void channel
-      .send({
-        type: 'broadcast',
-        event: 'typing',
-        payload: { user_id: session.user.id, is_typing: isTyping },
-      })
-      .then((sendStatus) => {
-        if (sendStatus !== 'ok') {
-          setStatus('Schreibstatus ist gerade nicht verfügbar.');
-        }
-      })
-      .catch((error: unknown) => {
-        const detail =
-          error instanceof Error ? error.message : 'Unbekannter Realtime-Fehler.';
-        setStatus(`Schreibstatus konnte nicht aktualisiert werden: ${detail}`);
-      });
-  };
-
-  const handleMessageDraftChange = (value: string) => {
-    setMessageDraft(value);
-    if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
-    if (!value.trim()) {
-      sendTypingState(false);
-      typingStopTimerRef.current = null;
-      return;
-    }
-
-    sendTypingState(true);
-    typingStopTimerRef.current = setTimeout(() => {
-      sendTypingState(false);
-      typingStopTimerRef.current = null;
-    }, 1800);
-  };
+  // No typing broadcasts until private channels have verified participant policies.
+  const handleMessageDraftChange = setMessageDraft;
 
   const sendMessage = async () => {
     if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert.');
+      setStatus('Die Chatverbindung ist nicht eingerichtet.');
       return;
     }
     const activePendingImage = pendingImageRef.current;
@@ -1073,6 +928,7 @@ export default function SocialChatModal({
       (!messageDraft.trim() && !activePendingImage) ||
       (selectedProfile && blockedIds.includes(selectedProfile.id))
     ) return;
+    const sendingEpoch = epoch.current;
     sendingMessageRef.current = true;
     setSendingMessage(true);
     const body = activePendingImage ? (messageDraft.trim() || "Bild") : messageDraft.trim();
@@ -1101,11 +957,8 @@ export default function SocialChatModal({
     setMessageDraft('');
     setReplyingTo(null);
     setStatus('Nachricht wird gesendet …');
-    if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
-    typingStopTimerRef.current = null;
-    sendTypingState(false);
+
     let uploadedPath: string | null = null;
-    let objectUploaded = false;
     let messageSaved = false;
     try {
       let messageToInsert = message;
@@ -1119,7 +972,7 @@ export default function SocialChatModal({
           cacheControl: "3600", contentType: activePendingImage.file.type, upsert: false,
         });
         if (uploadError) throw uploadError;
-        objectUploaded = true;
+        if (sendingEpoch !== epoch.current) return;
         messageToInsert = { ...message, body, image_path: uploadedPath };
       }
       const { data, error } = await supabase
@@ -1129,6 +982,8 @@ export default function SocialChatModal({
         .single();
       if (error) throw error;
       messageSaved = true;
+      if (sendingEpoch !== epoch.current) return;
+      messageVersion.current++;
       const sentMessage = data as ChatMessage;
       visibleMessageIdsRef.current.delete(optimisticMessage.id);
       visibleMessageIdsRef.current.add(sentMessage.id);
@@ -1137,30 +992,34 @@ export default function SocialChatModal({
         return rest.some((item) => item.id === sentMessage.id) ? rest : [...rest, sentMessage];
       });
       updateChatPreview(sentMessage);
-      setMessageDraft('');
-      setReplyingTo(null);
+
       if (activePendingImage && uploadedPath) {
         clearPendingImage();
         const { data: signedImage, error: signedImageError } = await supabase.storage
           .from(CHAT_IMAGES_BUCKET)
           .createSignedUrl(uploadedPath, CHAT_IMAGE_URL_TTL_SECONDS);
+        if (sendingEpoch !== epoch.current) return;
         if (signedImageError) {
           setMessageImageErrors((prev) => ({ ...prev, [sentMessage.id]: signedImageError.message }));
+          setStatus('Bild gesendet. Die Vorschau konnte nicht geladen werden.');
+          return;
         } else if (signedImage?.signedUrl) {
           setMessageImageUrls((prev) => ({ ...prev, [sentMessage.id]: signedImage.signedUrl }));
         }
       }
       setStatus(activePendingImage ? 'Bild gesendet.' : 'Nachricht gesendet.');
     } catch (error) {
+      if (sendingEpoch !== epoch.current) return;
+      if (messageSaved) {
+        setStatus('Bild gesendet. Die Vorschau konnte nicht geladen werden.');
+        return;
+      }
       visibleMessageIdsRef.current.delete(optimisticMessage.id);
       setMessages((previous) => previous.filter((item) => item.id !== optimisticMessage.id));
       setMessageDraft((current) => current || body);
       if (replySnapshot) setReplyingTo((current) => current ?? replySnapshot);
-      if (uploadedPath && objectUploaded && !messageSaved) {
-        await supabase.storage.from(CHAT_IMAGES_BUCKET).remove([uploadedPath]);
-      }
-      const detail = error && typeof error === 'object' && 'message' in error ? String(error.message) : 'Unbekannter Datenbankfehler.';
-      setStatus(`Nachricht konnte nicht gesendet werden: ${detail}`);
+
+      setStatus('Versand nicht bestätigt. Bitte vor erneutem Senden den Verlauf prüfen.');
     } finally {
       uploadingImageRef.current = false;
       setUploadingImage(false);
@@ -1169,118 +1028,16 @@ export default function SocialChatModal({
     }
   };
 
-  const uploadChatImage = async (file: File) => {
-    if (
-      uploadingImageRef.current ||
-      sendingMessageRef.current ||
-      !session ||
-      (!selectedProfile && !selectedGroup) ||
-      (selectedProfile && blockedIds.includes(selectedProfile.id))
-    ) return;
-    if (!CHAT_IMAGE_MIME_TYPES.includes(file.type)) {
-      setStatus('Bitte wähle ein JPEG-, PNG-, WebP- oder GIF-Bild aus.');
-      return;
-    }
-    if (file.size === 0) {
-      setStatus('Die ausgewählte Datei enthält keine Bilddaten.');
-      return;
-    }
-    if (file.size > CHAT_IMAGE_MAX_BYTES) {
-      setStatus('Das Bild darf höchstens 8 MB groß sein.');
-      return;
-    }
-
-    uploadingImageRef.current = true;
-    setUploadingImage(true);
-    setStatus('Bild wird hochgeladen …');
-    let uploadedPath: string | null = null;
-    let objectUploaded = false;
-    let messageSaved = false;
-    try {
-      const extensionByMimeType: Record<string, string> = {
-        'image/jpeg': 'jpg',
-        'image/png': 'png',
-        'image/webp': 'webp',
-        'image/gif': 'gif',
-      };
-      const fileToken = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      uploadedPath = `${session.user.id}/${fileToken}.${extensionByMimeType[file.type]}`;
-      const { error: uploadError } = await supabase.storage
-        .from(CHAT_IMAGES_BUCKET)
-        .upload(uploadedPath, file, {
-          cacheControl: '3600',
-          contentType: file.type,
-          upsert: false,
-        });
-      if (uploadError) throw uploadError;
-      objectUploaded = true;
-
-      const message = {
-        sender_id: session.user.id,
-        receiver_id: selectedProfile?.id ?? null,
-        group_id: selectedGroup?.id ?? null,
-        reply_to_message_id: replyingTo?.id ?? null,
-        body: messageDraft.trim() || 'Bild',
-        image_path: uploadedPath,
-      };
-      const { data, error: messageError } = await supabase
-        .from('messages')
-        .insert(message)
-        .select('id, sender_id, receiver_id, group_id, reply_to_message_id, body, image_path, created_at')
-        .single();
-      if (messageError) throw messageError;
-      messageSaved = true;
-
-      const sentMessage = data as ChatMessage;
-      setMessages((previous) =>
-        previous.some((item) => item.id === sentMessage.id)
-          ? previous
-          : [...previous, sentMessage],
-      );
-      updateChatPreview(sentMessage);
-      setMessageDraft('');
-      setReplyingTo(null);
-
-      const { data: signedImage, error: signedImageError } = await supabase.storage
-        .from(CHAT_IMAGES_BUCKET)
-        .createSignedUrl(uploadedPath, CHAT_IMAGE_URL_TTL_SECONDS);
-      if (signedImageError) {
-        setMessageImageErrors((previous) => ({
-          ...previous,
-          [sentMessage.id]: signedImageError.message,
-        }));
-        setStatus('Bild wurde gesendet, kann aber gerade nicht angezeigt werden.');
-      } else {
-        setMessageImageUrls((previous) => ({
-          ...previous,
-          [sentMessage.id]: signedImage.signedUrl,
-        }));
-        setStatus('Bild gesendet.');
-      }
-    } catch (error) {
-      const detail =
-        error instanceof Error ? error.message : 'Unbekannter Uploadfehler.';
-      let cleanupDetail = '';
-      if (uploadedPath && objectUploaded && !messageSaved) {
-        const { error: cleanupError } = await supabase.storage
-          .from(CHAT_IMAGES_BUCKET)
-          .remove([uploadedPath]);
-        if (cleanupError) cleanupDetail = ` Das nicht gesendete Bild konnte nicht entfernt werden: ${cleanupError.message}`;
-      }
-      setStatus(`Bild konnte nicht gesendet werden: ${detail}.${cleanupDetail}`);
-    } finally {
-      uploadingImageRef.current = false;
-      setUploadingImage(false);
-    }
-  };
 
   const chooseChatImage = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     if (uploadingImageRef.current || sendingMessageRef.current) return;
+    const pickerEpoch = epoch.current;
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = CHAT_IMAGE_MIME_TYPES.join(',');
     input.onchange = () => {
+      if (pickerEpoch !== epoch.current) return;
       const file = input.files?.[0];
       input.value = '';
       if (!file) return;
@@ -1292,8 +1049,8 @@ export default function SocialChatModal({
         setStatus('Das Bild muss größer als 0 Byte und höchstens 8 MB groß sein.');
         return;
       }
-      if (typeof URL === 'undefined') {
-        void uploadChatImage(file);
+      if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+        setStatus('Bildvorschau nicht verfügbar. Es wurde nichts gesendet.');
         return;
       }
       clearPendingImage();
@@ -1303,6 +1060,7 @@ export default function SocialChatModal({
   };
 
   const retryMessageImage = async (message: ChatMessage) => {
+    const retryEpoch = epoch.current;
     const imagePath = message.image_path;
     if (!imagePath) return;
     setLoadingImageIds((previous) =>
@@ -1317,12 +1075,14 @@ export default function SocialChatModal({
       const { data, error } = await supabase.storage
         .from(CHAT_IMAGES_BUCKET)
         .createSignedUrl(imagePath, CHAT_IMAGE_URL_TTL_SECONDS);
+      if (retryEpoch !== epoch.current || !visibleMessageIdsRef.current.has(message.id)) return;
       if (error) throw error;
       setMessageImageUrls((previous) => ({
         ...previous,
         [message.id]: data.signedUrl,
       }));
     } catch (error) {
+      if (retryEpoch !== epoch.current || !visibleMessageIdsRef.current.has(message.id)) return;
       const detail =
         error instanceof Error ? error.message : 'Unbekannter Storage-Fehler.';
       setMessageImageErrors((previous) => ({
@@ -1344,6 +1104,7 @@ export default function SocialChatModal({
       return;
     }
     setCreatingGroup(true);
+    const creationEpoch = epoch.current;
     const { data, error } = await supabase.rpc('create_chat_group', {
       group_name: groupNameDraft.trim(),
       member_ids: groupMemberIds,
@@ -1368,6 +1129,7 @@ export default function SocialChatModal({
       await loadGroups(session.user.id);
       return;
     }
+    if (creationEpoch !== epoch.current) return;
     const group = groupData as ChatGroup;
     setGroups((previous) => [group, ...previous.filter((item) => item.id !== group.id)]);
     setSelectedProfile(null);
@@ -1392,7 +1154,7 @@ export default function SocialChatModal({
 const AUDIO_PATH_REGEX_LOCAL = /\.(webm|ogg|mp4|m4a|wav|aac)(\?|$)/i;
 const deleteOwnMessage = async (message: ChatMessage) => {
     if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert.');
+      setStatus('Die Chatverbindung ist nicht eingerichtet.');
       return;
     }
     if (!session || message.sender_id !== session.user.id) return;
@@ -1454,6 +1216,8 @@ const deleteOwnMessage = async (message: ChatMessage) => {
   const toggleReaction = async (messageId: string, emoji: string) => {
     if (!session) return;
     const userId = session.user.id;
+    const reactionEpoch = epoch.current;
+    if (!visibleMessageIdsRef.current.has(messageId) || messageId.startsWith('pending:')) return;
     const pendingKey = `${messageId}:${userId}`;
     if (pendingReactionKeysRef.current.has(pendingKey)) return;
 
@@ -1500,6 +1264,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
         }
       }
     } catch (error) {
+      if (reactionEpoch !== epoch.current || !visibleMessageIdsRef.current.has(messageId)) return;
       setMessageReactions((previous) => [
         ...previous.filter(
           (reaction) =>
@@ -1523,7 +1288,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
 
   const blockUser = async (target: Profile | null = selectedProfile) => {
     if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert.');
+      setStatus('Die Chatverbindung ist nicht eingerichtet.');
       return;
     }
     if (!session) {
@@ -1573,7 +1338,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
 
   const unblockUserById = async (targetUserId: string) => {
     if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert.');
+      setStatus('Die Chatverbindung ist nicht eingerichtet.');
       return;
     }
     if (!session) {
@@ -1615,7 +1380,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
     reasonText = reportReason,
   ) => {
     if (!isSupabaseConfigured) {
-      setStatus('Supabase ist nicht konfiguriert.');
+      setStatus('Die Chatverbindung ist nicht eingerichtet.');
       return;
     }
     if (reportSubmitting) return;
@@ -1756,17 +1521,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
   const isBlocked = selectedProfile
     ? blockedIds.includes(selectedProfile.id)
     : false;
-  const typingNames = typingUserIds
-    .map(
-      (userId) =>
-        profiles.find((profile) => profile.id === userId)?.display_name,
-    )
-    .filter((name): name is string => Boolean(name));
-  const typingIndicatorText = selectedGroup
-    ? typingNames.length > 1
-      ? 'Mehrere Mitglieder schreiben gerade…'
-      : `${typingNames[0] ?? 'Ein Mitglied'} schreibt gerade…`
-    : 'Schreibt gerade…';
+
 
   return (
     <Modal
@@ -2579,16 +2334,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
                       </TouchableOpacity>
                     )}
                     </View>
-                    {typingUserIds.length > 0 && (
-                      <View style={styles.typingIndicator} accessibilityLiveRegion="polite">
-                        <View style={styles.typingDots}>
-                          <View style={styles.typingDot} />
-                          <View style={styles.typingDot} />
-                          <View style={styles.typingDot} />
-                        </View>
-                        <Text style={styles.typingText}>{typingIndicatorText}</Text>
-                      </View>
-                    )}
+
                     <View style={styles.composerArea}>
                       {replyingTo && (
                         <View style={styles.replyComposer}>
@@ -2622,52 +2368,9 @@ const deleteOwnMessage = async (message: ChatMessage) => {
                           </TouchableOpacity>
                         </View>
                       )}
-                      {pendingAudio && (
-                        <View style={styles.pendingImageBar}>
-                          <Text style={styles.pendingImageTitle} numberOfLines={1}>
-                            Sprachnachricht ({pendingAudio.durationSec}s)
-                          </Text>
-                          {Platform.OS === 'web' && (
-                            <audio src={pendingAudio.previewUrl} controls style={{ maxWidth: 180, height: 30 }} />
-                          )}
-                          <TouchableOpacity
-                            onPress={() => {
-                              clearPendingAudio();
-                              if (recordingAudio) {
-                                void toggleVoiceRecording().then(() => void toggleVoiceRecording());
-                              } else {
-                                void toggleVoiceRecording();
-                              }
-                            }}
-                            disabled={isBlocked || uploadingImage || sendingMessage}
-                            accessibilityRole="button"
-                            accessibilityLabel="Sprachnachricht neu aufnehmen"
-                          >
-                            <Text style={styles.messageAction}>Neu aufnehmen</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity onPress={clearPendingAudio} accessibilityRole="button" accessibilityLabel="Sprachnachricht verwerfen">
-                            <Text style={styles.messageAction}>Verwerfen</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
+
                       <View style={styles.composer}>
-                        {Platform.OS === 'web' && (
-                          <TouchableOpacity
-                            style={[
-                              styles.imageButton,
-                              recordingAudio && { borderColor: '#F43F5E', backgroundColor: 'rgba(244, 63, 94, 0.22)' },
-                              (isBlocked || uploadingImage || sendingMessage) && styles.disabled,
-                            ]}
-                            onPress={() => void toggleVoiceRecording()}
-                            disabled={isBlocked || uploadingImage || sendingMessage}
-                            accessibilityRole="button"
-                            accessibilityLabel={recordingAudio ? 'Aufnahme beenden' : 'Sprachnachricht aufnehmen'}
-                          >
-                            <Text style={styles.imageButtonText}>
-                              {recordingAudio ? `Stop ${recordingSeconds}s` : 'Mic'}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
+
                         {Platform.OS === 'web' && (
                           <TouchableOpacity
                             style={[
