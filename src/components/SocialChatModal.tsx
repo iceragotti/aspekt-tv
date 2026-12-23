@@ -466,20 +466,6 @@ export default function SocialChatModal({
     }
     const allItems = (data as ChatMessage[] | null) ?? [];
 
-    if (mode !== 'off') {
-      const expiredOwnIds = allItems
-        .filter((item) => item.sender_id === userId && isExpiredMessage(item.created_at, mode))
-        .map((item) => item.id);
-
-      if (expiredOwnIds.length > 0) {
-        const { error: deleteError } = await supabase
-          .from('messages')
-          .delete()
-          .in('id', expiredOwnIds);
-        if (deleteError) setStatus(`Abgelaufene Nachrichten: ${deleteError.message}`);
-      }
-    }
-
     const visibleItems = allItems.filter(
       (item) => !isExpiredMessage(item.created_at, mode),
     );
@@ -2172,8 +2158,11 @@ const deleteOwnMessage = async (message: ChatMessage) => {
                       )}
                     </View>
 
+                    <Text style={{ color: '#D4D4D8', fontSize: 13, lineHeight: 18, marginVertical: 6 }}>
+                      Nur die Ansicht ändert sich. Ältere Nachrichten bleiben gespeichert und sind unter „Alle“ wieder sichtbar.
+                    </Text>
                     <View style={styles.retentionRow}>
-                      <Text style={styles.retentionLabel}>Ablaufzeit:</Text>
+                      <Text style={styles.retentionLabel}>Zeitraum:</Text>
                       {(['off', '24h', '7d'] as RetentionOption[]).map((option) => (
                         <TouchableOpacity
                           key={option}
@@ -2189,7 +2178,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
                               retention === option && styles.retentionTextActive,
                             ]}
                           >
-                            {option === 'off' ? 'Aus' : option}
+                            {option === 'off' ? 'Alle' : option}
                           </Text>
                         </TouchableOpacity>
                       ))}
@@ -2471,7 +2460,7 @@ const deleteOwnMessage = async (message: ChatMessage) => {
                                 {retention !== 'off' && (
                                   <View
                                     style={styles.retentionBadge}
-                                    accessibilityLabel={`Ablaufzeit ${retention}`}
+                                    accessibilityLabel={`Anzeigefilter ${retention}`}
                                   >
                                     <Text style={styles.retentionBadgeText}>{retention}</Text>
                                   </View>
