@@ -31,6 +31,35 @@ type PulseReaction = '❤️' | '😂' | '👍' | '😮';
 type PulseFeedFilter = 'Alle' | 'Neu' | 'Gefolgt';
 type ReactionCounts = Partial<Record<PulseReaction, number>>;
 type PulseNoticeTone = 'success' | 'error' | 'info';
+const betaStart = Date.parse('2026-12-24T00:00:00+01:00');
+
+function BetaCountdown() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (Date.now() >= betaStart) {
+      setNow(Date.now());
+      return;
+    }
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= betaStart) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((betaStart - now) / 1000));
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, '0')).join(':');
+  return (
+    <View style={{ backgroundColor: '#25121D', paddingVertical: 8, paddingHorizontal: 12, alignItems: 'center' }}>
+      <Text style={{ color: '#FDA4AF', textAlign: 'center', fontSize: 12, fontWeight: '700' }}>
+        {seconds ? 'Geplanter Beta-Start · 24.12.2026 · 00:00 MEZ' : 'BETA 0.1 · Geschlossene Testphase'}
+      </Text>
+      {seconds > 0 && <Text accessibilityLiveRegion="none" style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: 2 }}>{clock}</Text>}
+    </View>
+  );
+}
+
 const BETA_MODULES = [
   { name: 'ASPEKT PODCAST', description: 'Podcasts, Interviews und Gesprächsformate.' },
   { name: 'ASPEKT STUDIO', description: 'Creator-Projekte und eigene Inhalte verwalten.' },
@@ -1125,9 +1154,11 @@ export default function App() {
     <SafeAreaView style={styles.container}>
       <NativeAuthCallbackBridge />
       <View style={styles.shell}>
+        <BetaCountdown />
         <View style={[styles.topbar, isCompact && styles.topbarCompact]}>
           <TouchableOpacity onPress={() => setTab('News')}>
-            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}>.TV</Text></Text>
+            <Text style={styles.brand}>ASPEKT<Text style={styles.brandAccent}> NEXT</Text></Text>
+            <Text style={{ color: '#FDA4AF', fontSize: 11, fontWeight: '700' }}>BETA 0.1 · Nur Testdaten verwenden</Text>
           </TouchableOpacity>
           <View style={styles.topActions}>
             {supporterPreviewEnabled && (
@@ -2720,7 +2751,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: 'rgba(255, 255, 255, 0.12)',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  brand: { color: '#FFF', fontSize: 25, fontWeight: '900', letterSpacing: -1 },
+  brand: { color: '#FFF', fontSize: 19, fontWeight: '900', letterSpacing: -1 },
   brandAccent: { color: '#FDA4AF' },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' },
   supporterHeaderBadge: {
